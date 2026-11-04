@@ -65,10 +65,16 @@ DEFAULT_BATCH_SIZE = 32
 DEFAULT_SIMILARITY_METRIC = "cosine"
 CHROMA_COLLECTION_METADATA = {"hnsw:space": "cosine"}
 
-
 def get_collection_name(model_alias: str, config_name: str) -> str:
     """Menghasilkan nama koleksi ChromaDB terstandarisasi.
     
     Contoh: 'claimwise_minilm_B', 'claimwise_e5_A'
     """
     return f"claimwise_{model_alias}_{config_name}"
+
+
+# Hasil Kalibrasi Empiris Benchmark Tahap 5
+DEFAULT_MODEL = "e5"
+DEFAULT_CHUNK_CONFIG = "A"
+DEFAULT_THRESHOLD = 0.8395
+DEFAULT_COLLECTION_NAME = get_collection_name(DEFAULT_MODEL, DEFAULT_CHUNK_CONFIG)

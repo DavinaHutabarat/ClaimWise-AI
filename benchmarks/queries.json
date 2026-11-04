@@ -1,0 +1,162 @@
+[
+  {
+    "id": "Q01",
+    "query": "Bagaimana prosedur intake berkas formulir dan resume medis pada status Submitted?",
+    "group": "langsung",
+    "target_docs": ["01_sop_intake_dokumen_klaim"],
+    "split": "calibration",
+    "catatan": "Kueri langsung sesuai SOP Intake penerimaan dokumen awal"
+  },
+  {
+    "id": "Q02",
+    "query": "Berapa lama masa tunggu untuk penyakit khusus seperti hernia dan katarak?",
+    "group": "langsung",
+    "target_docs": ["02_sop_validasi_polis_masa_tunggu_plafon"],
+    "split": "calibration",
+    "catatan": "Kueri langsung terkait aturan 12 bulan masa tunggu 18 penyakit khusus"
+  },
+  {
+    "id": "Q03",
+    "query": "Kriteria apa saja yang membuat klaim masuk ke jalur FastTrack risiko rendah?",
+    "group": "langsung",
+    "target_docs": ["04_sop_fast_track_klaim_risiko_rendah"],
+    "split": "test",
+    "catatan": "Kueri langsung kriteria STP klaim di bawah 5 juta dan skor risiko rendah"
+  },
+  {
+    "id": "Q04",
+    "query": "Berapa batas kapasitas beban harian poin kompleksitas dan berkas verifikator?",
+    "group": "langsung",
+    "target_docs": ["11_kebijakan_beban_kerja_dan_shift_verifikator"],
+    "split": "calibration",
+    "catatan": "Kueri langsung batas beban 20 poin dan 12 berkas per verifikator"
+  },
+  {
+    "id": "Q05",
+    "query": "Berapa batas SLA penyelesaian pembayaran klaim menurut aturan POJK Nomor 69?",
+    "group": "langsung",
+    "target_docs": ["10_kebijakan_sla_dan_penyelesaian_klaim"],
+    "split": "test",
+    "catatan": "Kueri langsung terkait klausul POJK No. 69/POJK.05/2016 30 hari kalender"
+  },
+  {
+    "id": "Q06",
+    "query": "Bagaimana tata cara pengajuan ganti rugi biaya rumah sakit secara mandiri?",
+    "group": "sinonim",
+    "target_docs": ["01_sop_intake_dokumen_klaim", "14_faq_nasabah_pengajuan_dan_penolakan_klaim"],
+    "split": "calibration",
+    "catatan": "Sinonim pengajuan ganti rugi mandiri untuk klaim reimbursement"
+  },
+  {
+    "id": "Q07",
+    "query": "Berapa limit pagu wewenang default otorisasi finansial pejabat penilai?",
+    "group": "sinonim",
+    "target_docs": ["08_matriks_wewenang_persetujuan"],
+    "split": "test",
+    "catatan": "Sinonim limit pagu wewenang default untuk plafon default 25 juta"
+  },
+  {
+    "id": "Q08",
+    "query": "Bagaimana mendeteksi kecurangan klaim kembar yang ditagihkan dua kali?",
+    "group": "sinonim",
+    "target_docs": ["07_kebijakan_pencegahan_klaim_ganda_dan_tagihan_fiktif"],
+    "split": "calibration",
+    "catatan": "Sinonim klaim kembar untuk double claiming"
+  },
+  {
+    "id": "Q09",
+    "query": "Kapan dokter penasihat klinis dilibatkan dalam mengaudit tindakan operatif?",
+    "group": "sinonim",
+    "target_docs": ["05_sop_standard_review_dan_medical_review"],
+    "split": "test",
+    "catatan": "Sinonim dokter penasihat klinis untuk Medical Advisor pada klaim bedah"
+  },
+  {
+    "id": "Q10",
+    "query": "Modus penagihan fiktif tindakan medis yang tidak pernah ada di rumah sakit",
+    "group": "sinonim",
+    "target_docs": ["06_pedoman_investigasi_fraud", "07_kebijakan_pencegahan_klaim_ganda_dan_tagihan_fiktif"],
+    "split": "calibration",
+    "catatan": "Sinonim penagihan fiktif untuk phantom billing dan ghost hospitalization"
+  },
+  {
+    "id": "Q11",
+    "query": "Aturan benturan kepentingan jika pemeriksa memiliki ikatan keluarga dengan peserta",
+    "group": "sinonim",
+    "target_docs": ["09_kebijakan_konflik_kepentingan_dan_separation_of_duties"],
+    "split": "test",
+    "catatan": "Sinonim benturan kepentingan dan ikatan keluarga untuk conflict of interest"
+  },
+  {
+    "id": "Q12",
+    "query": "Apa syarat dan prosedur klaim tindakan operasi pembedahan?",
+    "group": "ambigu",
+    "target_docs": ["05_sop_standard_review_dan_medical_review", "12_panduan_klaim_rawat_jalan_rawat_inap_dan_bedah"],
+    "split": "calibration",
+    "catatan": "Ambigu antara SOP telaah medis bedah dan panduan teknis klasifikasi bedah"
+  },
+  {
+    "id": "Q13",
+    "query": "Mengapa permohonan santunan kesehatan tertanggung ditolak?",
+    "group": "ambigu",
+    "target_docs": ["02_sop_validasi_polis_masa_tunggu_plafon", "14_faq_nasabah_pengajuan_dan_penolakan_klaim"],
+    "split": "test",
+    "catatan": "Ambigu antara klausul penolakan pada validasi polis dan penjelasan FAQ penolakan"
+  },
+  {
+    "id": "Q14",
+    "query": "Bagaimana cara kerja penjaminan nontunai atau surat jaminan di rumah sakit provider?",
+    "group": "ambigu",
+    "target_docs": ["13_kebijakan_kerja_sama_rumah_sakit_rekanan", "14_faq_nasabah_pengajuan_dan_penolakan_klaim"],
+    "split": "calibration",
+    "catatan": "Ambigu antara kebijakan Guarantee Letter provider RS dan FAQ nasabah cashless"
+  },
+  {
+    "id": "Q15",
+    "query": "Penanganan berkas klaim yang dicurigai sebagai manipulasi penipuan",
+    "group": "ambigu",
+    "target_docs": ["03_kebijakan_penilaian_risiko_klaim", "06_pedoman_investigasi_fraud"],
+    "split": "test",
+    "catatan": "Ambigu antara eskalasi red flags di RiskScoring dan pedoman investigasi SIU"
+  },
+  {
+    "id": "Q16",
+    "query": "Bagaimana resep dan takaran bumbu memasak rendang daging sapi khas Minang?",
+    "group": "out_of_domain",
+    "target_docs": [],
+    "split": "calibration",
+    "catatan": "Out-of-domain: kuliner / resep masakan tradisional"
+  },
+  {
+    "id": "Q17",
+    "query": "Jadwal keberangkatan kereta rel listrik KRL Commuter Line rute Bogor menuju Manggarai",
+    "group": "out_of_domain",
+    "target_docs": [],
+    "split": "test",
+    "catatan": "Out-of-domain: transportasi umum / jadwal kereta api"
+  },
+  {
+    "id": "Q18",
+    "query": "Cara implementasi asynchronous event loop dan task concurrency di Python 3.11",
+    "group": "out_of_domain",
+    "target_docs": [],
+    "split": "calibration",
+    "catatan": "Out-of-domain: pemrograman perangkat lunak / tutorial coding"
+  },
+  {
+    "id": "Q19",
+    "query": "Berapa biaya premi asuransi kendaraan bermotor roda empat untuk perlindungan total loss only?",
+    "group": "out_of_domain",
+    "target_docs": [],
+    "split": "test",
+    "catatan": "Out-of-domain: asuransi mobil/kendaraan (bukan asuransi kesehatan Inhealth)"
+  },
+  {
+    "id": "Q20",
+    "query": "How does the James Webb Space Telescope detect exoplanet atmospheric compositions?",
+    "group": "out_of_domain",
+    "target_docs": [],
+    "split": "calibration",
+    "catatan": "Out-of-domain: astronomi dalam bahasa Inggris"
+  }
+]

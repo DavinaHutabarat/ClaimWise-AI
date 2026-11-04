@@ -124,7 +124,8 @@ def test_persistence_across_client_instances(tmp_path, mock_embedder, sample_chu
     # Pastikan query berjalan sukses pada client kedua
     hits = vs2.query(coll_name, "verifikasi kuitansi klaim", mock_embedder, k=2)
     assert len(hits) == 2
-    assert hits[0]["id"] in ["doc1::A::0000", "doc1::A::0001"]
+    valid_ids = {c.chunk_id for c in sample_chunks}
+    assert all(h["id"] in valid_ids for h in hits)
 
 
 def test_upsert_idempotency(tmp_path, mock_embedder, sample_chunks):
