@@ -53,7 +53,11 @@ Benturan kepentingan terjadi manakala pertimbangan objektif verifikator dalam me
 
 #### Pasal 6: Algoritma Penugasan Acak Terdistribusi (Blind Assignment)
 1. Seluruh proses penugasan berkas klaim kepada Junior Adjuster, Senior Adjuster, dan Medical Advisor diatur secara otomatis oleh algoritma penugasan cerdas tanpa intervensi manual dari pimpinan unit kerja.
+<<<<<<< Updated upstream
 2. Algoritma melakukan penyaringan otomatis untuk memblokir penugasan berkas kepada verifikator apabila ditemukan:  
+=======
+2. Algoritma melakukan penyaringan otomatis untuk memblokir penugasan berkas kepada verifikator apabila ditemukan:
+>>>>>>> Stashed changes
    a. Kesamaan nama keluarga atau kesamaan alamat domisili antara verifikator dengan nasabah;  
    b. Nomor rekening tujuan pencairan dana memiliki kesamaan data dengan basis data penggajian internal;  
    c. Fasilitas kesehatan penerbit klaim berada dalam daftar riwayat afiliasi yang dideklarasikan oleh verifikator.

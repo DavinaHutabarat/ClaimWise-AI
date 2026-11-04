@@ -54,6 +54,7 @@ Setiap permohonan penggantian biaya medis wajib melampirkan berkas pokok berikut
 ### BAB IV: ALUR KERJA PENERIMAAN DAN VERIFIKASI AWAL
 
 #### Pasal 6: Tahapan Pelaksanaan Intake (Submitted ke DocCheck)
+<<<<<<< Updated upstream
 1. **Penerimaan dan Penomoran (Submitted):**  
    Setiap berkas yang tiba di unit intake wajib didaftarkan ke dalam sistem ClaimWise AI dalam kurun waktu 2 jam kerja sejak kedatangan fisik atau 15 menit sejak unggahan digital. Sistem akan menerbitkan *Claim Tracking Number* (CTN) unik 12 digit.
 2. **Pemeriksaan Administrasi Awal (DocCheck):**  
@@ -64,6 +65,18 @@ Setiap permohonan penggantian biaya medis wajib melampirkan berkas pokok berikut
 3. **Pencatatan Kekurangan Berkas (Pending Document):**  
    Apabila terdapat dokumen pokok yang belum lengkap, Junior Adjuster wajib menerbitkan *Surat Permintaan Kelengkapan Dokumen* (SPKD) melalui notifikasi sistem surel dan SMS resmi kepada nasabah, dengan masa tenggang pemenuhan selama 30 (tiga puluh) hari kalender.
 4. **Eskalasi ke Validasi Polis:**  
+=======
+1. **Penerimaan dan Penomoran (Submitted):**
+   Setiap berkas yang tiba di unit intake wajib didaftarkan ke dalam sistem ClaimWise AI dalam kurun waktu 2 jam kerja sejak kedatangan fisik atau 15 menit sejak unggahan digital. Sistem akan menerbitkan *Claim Tracking Number* (CTN) unik 12 digit.
+2. **Pemeriksaan Administrasi Awal (DocCheck):**
+   Junior Adjuster melakukan verifikasi silang (cross-check) butir demi butir dokumen sesuai daftar periksa kontrol kualitas (Quality Control Checklist):
+   a. Memastikan nama pasien dan nomor polis pada kuitansi identik dengan data master kepesertaan.  
+   b. Memeriksa keberadaan tanda tangan basah dokter dan stempel resmi fasilitas kesehatan.  
+   c. Memastikan tanggal kuitansi tidak melampaui batas kedaluwarsa pengajuan, yaitu 60 (enam puluh) hari kalender sejak tanggal keluar perawatan (discharge date).  
+3. **Pencatatan Kekurangan Berkas (Pending Document):**
+   Apabila terdapat dokumen pokok yang belum lengkap, Junior Adjuster wajib menerbitkan *Surat Permintaan Kelengkapan Dokumen* (SPKD) melalui notifikasi sistem surel dan SMS resmi kepada nasabah, dengan masa tenggang pemenuhan selama 30 (tiga puluh) hari kalender.
+4. **Eskalasi ke Validasi Polis:**
+>>>>>>> Stashed changes
    Berkas yang telah dinyatakan lengkap dan valid secara administratif langsung dialihkan statusnya menuju tahap **PolicyValidation** melalui pembaruan sistem secara *real-time*.
 
 ---

@@ -1,0 +1,4 @@
+config_name,target_chunk_size,target_overlap,total_chunks,avg_words,min_words,max_words,sentence_boundary_pct,avg_actual_overlap
+A,100,15,128,88.55,28,119,92.97,4.39
+B,200,30,63,179.38,75,200,95.24,10.2
+C,300,50,45,256.84,77,306,93.33,25.39

@@ -30,6 +30,7 @@ Berkas yang dialihkan dari tahapan **RiskScoring** menuju status **StandardRevie
 3. Perawatan rawat jalan yang melibatkan pemeriksaan penunjang berbiaya tinggi (seperti MRI, CT-Scan, Endoskopi) atau rawat inap tanpa penyulit berat.
 
 #### Pasal 4: Alur Kerja Pemeriksaan oleh Adjuster
+<<<<<<< Updated upstream
 1. **Pemeriksaan Administrasi Finansial oleh Junior Adjuster:**  
    a. Junior Adjuster bertugas memeriksa rincian kuitansi farmasi, honorarium kunjungan dokter harian, dan biaya kamar perawatan.  
    b. Melakukan kalkulasi deduktibel (jika ada pada polis nasabah) dan menghitung proporsi biaya yang dapat diganti (eligible charges).  
@@ -38,6 +39,16 @@ Berkas yang dialihkan dari tahapan **RiskScoring** menuju status **StandardRevie
    a. Senior Adjuster bertugas memeriksa berkas klaim StandardReview dengan nominal di atas Rp15.000.000,- hingga Rp25.000.000,- atau berkas yang memiliki catatan selisih tarif kamar (upgrade kamar).  
    b. Senior Adjuster berwenang menegosiasikan diskon tagihan rumah sakit non-rekanan dan menyetujui pemotongan pos tagihan yang tidak relevan dengan diagnosis penyakit.  
 3. **Penyelesaian Tahap Standard Review:**  
+=======
+1. **Pemeriksaan Administrasi Finansial oleh Junior Adjuster:**
+   a. Junior Adjuster bertugas memeriksa rincian kuitansi farmasi, honorarium kunjungan dokter harian, dan biaya kamar perawatan.  
+   b. Melakukan kalkulasi deduktibel (jika ada pada polis nasabah) dan menghitung proporsi biaya yang dapat diganti (eligible charges).  
+   c. Menangani berkas StandardReview dengan batas nilai klaim sampai dengan Rp15.000.000,- (lima belas juta rupiah).
+2. **Eskalasi dan Validasi oleh Senior Adjuster:**
+   a. Senior Adjuster bertugas memeriksa berkas klaim StandardReview dengan nominal di atas Rp15.000.000,- hingga Rp25.000.000,- atau berkas yang memiliki catatan selisih tarif kamar (upgrade kamar).  
+   b. Senior Adjuster berwenang menegosiasikan diskon tagihan rumah sakit non-rekanan dan menyetujui pemotongan pos tagihan yang tidak relevan dengan diagnosis penyakit.  
+3. **Penyelesaian Tahap Standard Review:**
+>>>>>>> Stashed changes
    Berkas yang disetujui dialihkan statusnya ke **ApprovalOfficer**. Apabila dalam proses telaah ditemukan indikasi keraguan medis mendasar, berkas dinaikkan statusnya ke **MedicalReview**.
 
 ---
@@ -54,7 +65,11 @@ Berkas secara otomatis atau melalui eskalasi dialihkan ke status **MedicalReview
 
 #### Pasal 6: Peran dan Wewenang Medical Advisor
 1. Seluruh berkas pada status **MedicalReview** wajib diperiksa dan ditandatangani oleh **Medical Advisor**, yaitu dokter berlisensi resmi yang ditunjuk oleh manajemen Inhealth.
+<<<<<<< Updated upstream
 2. Tugas pokok Medical Advisor meliputi:  
+=======
+2. Tugas pokok Medical Advisor meliputi:
+>>>>>>> Stashed changes
    a. **Uji Kebutuhan Medis (Medical Necessity Assessment):** Memastikan bahwa seluruh rangkaian tindakan medis, lama rawat inap, dan pemeriksaan diagnostik mutlak diperlukan untuk keselamatan jiwa atau pemulihan pasien, bukan atas permintaan pribadi pasien (convenience therapy).  
    b. **Pemeriksaan Indikasi Operasi Bedah:** Memverifikasi catatan laporan pembedahan (operation report), catatan anestesi, dan hasil patologi anatomi jaringan yang diangkat pada kasus klaim SURGICAL.  
    c. **Konfirmasi Dokter Penanggung Jawab Pelayanan (DPJP):** Menghubungi DPJP di rumah sakit penyedia layanan guna mengklarifikasi pertimbangan klinis atau indikasi terapi yang meragukan.  

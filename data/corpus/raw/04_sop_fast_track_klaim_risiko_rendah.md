@@ -54,7 +54,11 @@ Suatu berkas klaim hanya dapat diarahkan dari tahapan **RiskScoring** menuju sta
 #### Pasal 5: Uji Petik Acak Kepatuhan (Quality Control Sampling)
 1. Untuk mencegah manipulasi atau eksploitasi celah algoritma otomatisasi, sistem ClaimWise AI menerapkan pengambilan sampel acak sebesar 5% (lima persen) dari seluruh berkas yang disetujui melalui jalur **FastTrack**.
 2. Berkas sampel yang terpilih wajib diaudit ulang secara manual oleh **Junior Adjuster** dalam tempo 2x24 jam kalender pasca-disbursement.
+<<<<<<< Updated upstream
 3. Parameter audit uji petik mencakup:  
+=======
+3. Parameter audit uji petik mencakup:
+>>>>>>> Stashed changes
    a. Keabsahan stempel basah atau tanda tangan digital dokter pada berkas sumber;  
    b. Kesesuaian jumlah obat yang diresepkan dengan lama sakit pasien;  
    c. Pengecekan silang terhadap potensi double claiming pada portal asuransi sosial kesehatan (BPJS Kesehatan).

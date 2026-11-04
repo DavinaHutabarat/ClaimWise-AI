@@ -37,7 +37,11 @@ Kebijakan ini mengikat seluruh jajaran operasional penerimaan berkas, verifikato
 
 #### Pasal 4: Ketentuan Berkas Asli dan Kuitansi Salinan Legalisir
 1. Untuk pengajuan reimbursement murni di mana Inhealth bertindak sebagai penanggung utama (Primary Insurer), nasabah wajib menyerahkan seluruh kuitansi asli beserta perincian biaya dari rumah sakit.
+<<<<<<< Updated upstream
 2. Apabila Inhealth bertindak sebagai penanggung kedua (Secondary Insurer) dalam skema COB:  
+=======
+2. Apabila Inhealth bertindak sebagai penanggung kedua (Secondary Insurer) dalam skema COB:
+>>>>>>> Stashed changes
    a. Pengajuan diperbolehkan menggunakan salinan kuitansi yang telah dilegalisir basah oleh penanggung primer atau faskes penerbit.  
    b. Wajib melampirkan *Surat Keterangan Pembayaran Klaim* asli dari penanggung primer yang memerinci daftar biaya yang telah dibayarkan dan sisa biaya yang belum ter-cover.  
    c. Nilai ganti rugi yang dibayarkan oleh Inhealth dibatasi maksimal sebesar sisa biaya riil yang belum diganti oleh penanggung pertama, dengan tetap mengacu pada plafon manfaat polis Inhealth yang berlaku.
@@ -62,7 +66,11 @@ Sistem ClaimWise AI menjalankan modul komputasi otomatis *Temporal Collision Det
 ### BAB V: SANKSI DAN KONSEKUENSI HUKUM
 
 #### Pasal 7: Tindakan Terhadap Pelanggaran Terbukti
+<<<<<<< Updated upstream
 1. Apabila tertanggung terbukti secara sengaja melakukan double claiming ilegal atau mengajukan phantom billing, maka:  
+=======
+1. Apabila tertanggung terbukti secara sengaja melakukan double claiming ilegal atau mengajukan phantom billing, maka:
+>>>>>>> Stashed changes
    a. Klaim secara mutlak dialihkan ke status **Rejected**.  
    b. Polis asuransi tertanggung dibatalkan seketika tanpa kewajiban pengembalian sisa premi tahun berjalan.  
    c. Nama peserta dicantumkan dalam *Insurance Fraud Shared Database* asosiasi asuransi.  

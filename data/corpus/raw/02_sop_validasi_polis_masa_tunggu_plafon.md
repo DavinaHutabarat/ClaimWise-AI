@@ -42,9 +42,15 @@
    c. **Gugur/Batal (Lapsed):** Klaim langsung dialihkan ke status **Rejected** dengan alasan penolakan "Polis dalam keadaan tidak aktif pada saat tanggal pelayanan medis diberikan".
 
 #### Pasal 5: Penilaian Masa Tunggu Penyakit
+<<<<<<< Updated upstream
 1. **Ketentuan Masa Tunggu Umum (30 Hari):**  
    Segala bentuk perawatan medis non-kecelakaan yang timbul dalam kurun waktu 30 (tiga puluh) hari pertama kalender sejak tanggal mulai berlakunya kepesertaan berada di luar lingkup pertanggungan asuransi.
 2. **Ketentuan Masa Tunggu Khusus (12 Bulan / 365 Hari):**  
+=======
+1. **Ketentuan Masa Tunggu Umum (30 Hari):**
+   Segala bentuk perawatan medis non-kecelakaan yang timbul dalam kurun waktu 30 (tiga puluh) hari pertama kalender sejak tanggal mulai berlakunya kepesertaan berada di luar lingkup pertanggungan asuransi.
+2. **Ketentuan Masa Tunggu Khusus (12 Bulan / 365 Hari):**
+>>>>>>> Stashed changes
    Manfaat asuransi tidak dapat dibayarkan apabila pelayanan medis terkait dengan daftar 18 penyakit khusus berikut yang terjadi dalam 12 bulan pertama kepesertaan:
    a. Semua jenis hernia;  
    b. Wasir (hemoroid) dan fistula ani;  
@@ -56,7 +62,11 @@
    h. Penyakit tukak lambung dan duodenum;  
    i. Seluruh ragam neoplasma, tumor jinak, dan tumor ganas (kanker);  
    j. Katarak dan kelainan lensa mata.
+<<<<<<< Updated upstream
 3. **Pengecualian Khusus Kasus Kecelakaan:**  
+=======
+3. **Pengecualian Khusus Kasus Kecelakaan:**
+>>>>>>> Stashed changes
    Ketentuan masa tunggu 30 hari maupun 12 bulan gugur secara otomatis apabila perawatan medis diakibatkan murni oleh kecelakaan fisik yang dibuktikan dengan resume medis IGD dan/atau laporan kepolisian lalu lintas yang sah.
 
 ---
