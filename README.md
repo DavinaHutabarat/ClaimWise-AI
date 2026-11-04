@@ -25,6 +25,7 @@ Perusahaan asuransi kesehatan swasta berskala nasional (**PT Asuransi Sehat Seja
 **ClaimWise AI** memecahkan masalah ini melalui pendekatan kecerdasan buatan komputasional:
 1. **Milestone 1:** Memodelkan alur verifikasi sebagai **graf keputusan ruang keadaan berbobot biaya riil**. Menggunakan algoritma **Uniform Cost Search (UCS)** dan **A* Search**, sistem menentukan rute verifikasi termurah dan tercepat untuk setiap profil risiko klaim.
 2. **Milestone 2:** Mengembangkan mesin optimasi kombinatorik berbasis **Algoritma Genetika (Genetic Algorithm - GA)** untuk memecahkan trade-off multi-objektif antara biaya operasional staf, durasi SLA, risiko kebocoran fraud, dan keadilan beban kerja harian staf dengan penegakan batasan hukum ketat (**UU Ketenagakerjaan No. 13/2003** dan regulasi OJK).
+3. **Milestone 3:** Membangun fondasi memori semantik perusahaan (**Enterprise Knowledge Base**) berbasis korpus dokumen asuransi Inhealth (14 dokumen SOP, regulasi, pedoman, matriks wewenang, dan FAQ), pipeline pembersihan teks de-hyphenation & running header cut, pemotongan word-aware rekursif ber-overlap, ekstraksi vektor dense embedding Sentence-Transformers, penyimpanan persisten **ChromaDB**, serta kalibrasi threshold penolakan kueri out-of-domain.
 
 ---
 
@@ -156,20 +157,135 @@ Hasil eksperimen pengujian terhadap variasi skala masalah dan kasus ekstrem deng
 
 ```text
 ClaimWise-AI/
-├── .gitignore                       # Pengabaian cache Python, env, dan testing
+├── .gitignore                       # Pengabaian cache Python, env, testing, dan chroma_db/
 ├── LICENSE                          # Lisensi resmi proyek (MIT)
-├── pyproject.toml                   # Standar dependensi modern Astral uv (v0.2.0)
+├── pyproject.toml                   # Standar dependensi modern Astral uv (v0.3.0)
 ├── requirements.txt                 # Dependensi cadangan kompatibilitas pip
 ├── ucs_search.py                    # Implementasi modul pencarian rute triase (Milestone 1)
 ├── test_ucs_search.py               # 23 unit test otomatis pencarian jalur (Milestone 1)
 ├── solver.py                        # Modul solver optimasi GA multi-objektif (Milestone 2)
 ├── test_solver.py                   # 22 unit test otomatis inferensi batasan & edge cases GA (Milestone 2)
+├── data/
+│   └── corpus/                      # Basis pengetahuan korpus enterprise Inhealth (Milestone 3)
+│       ├── README.md                # Dokumentasi manifes & silsilah 14 dokumen korpus
+│       ├── raw/                     # 14 dokumen korpus mentah (9 .md + 5 .pdf korporat)
+│       ├── processed/               # 14 teks bersih hasil prapemrosesan + corpus_manifest.json
+│       └── source_for_pdf/          # Sumber naskah markdown untuk pembuatan PDF
+├── src/
+│   └── rag/                         # Arsitektur pipeline RAG & Vector Store (Milestone 3)
+│       ├── __init__.py              # Package init
+│       ├── config.py                # Konfigurasi sentral path, model, chunking, & threshold
+│       ├── loader.py                # Loader dokumen multi-format (.md, .txt, .pdf)
+│       ├── cleaning.py              # Pembersih teks, normalisasi, & deteksi header/footer
+│       ├── make_pdfs.py             # Generator PDF resmi ReportLab multi-halaman
+│       ├── preprocess_corpus.py     # Pipeline batch prapemrosesan korpus
+│       ├── chunking.py              # Word-aware recursive chunker (Hierarki Bab -> Paragraf -> Kalimat)
+│       ├── chunk_stats.py           # Analisis statistik chunking korpus & visualisasi
+│       ├── embedder.py              # Wrapper Sentence-Transformers (MiniLM & Multilingual-E5)
+│       ├── vector_store.py          # Persistent ChromaDB client, cosine distance, & upsert
+│       ├── retriever.py             # Semantic retriever dengan threshold OOD rejection & hybrid filter
+│       ├── ingest.py                # CLI pipeline indexing idempoten multi-koleksi
+│       └── demo.py                  # CLI interaktif pencarian semantik claimwise
+├── benchmarks/
+│   ├── queries.json                 # 20 kueri evaluasi (langsung, sinonim, ambigu, out-of-domain)
+│   ├── run_benchmark.py             # Runner benchmark temu balik & kalibrasi ambang batas
+│   ├── analysis_notes.md            # Catatan analisis ilmiah & visualisasi performa
+│   └── results/                     # Metrik evaluasi (.csv) & visualisasi publikasi (.png 300 DPI)
+├── docs/
+│   ├── convergence_curve.png        # Grafik konvergensi multi-seed GA (Milestone 2)
+│   └── milestone3_report_data.md    # Lembar rekap data komprehensif penulisan laporan Milestone 3
+├── tests/
+│   ├── __init__.py                  # Test package init
+│   ├── test_cleaning.py             # 7 unit test pembersihan teks & header/footer
+│   ├── test_chunking.py             # 8 unit test rekursif chunker & integritas metadata
+│   ├── test_vector_store.py         # 7 unit test persistent ChromaDB & hybrid filter
+│   └── test_benchmark_metrics.py    # 4 unit test metrik evaluasi (Hit@k, MRR, OOD gap)
 └── README.md                        # Dokumentasi komprehensif repositori terintegrasi
 ```
 
 ---
 
-## 7. Instalasi & Panduan Reproduksi (Astral uv)
+## 7. Milestone 3: Basis Pengetahuan Korpus & Vector Semantic Search (ChromaDB)
+
+Milestone 3 membangun fondasi *Knowledge-Augmented AI Copilot* untuk verifikator asuransi Inhealth. Pipeline ini menyediakan temu balik semantik berbasis vektor yang akurat terhadap regulasi internal, SOP operasional, dan pedoman fraud, dilengkapi mekanisme deteksi dan penolakan kueri di luar domain (*out-of-domain rejection*).
+
+### Arsitektur Pipeline RAG ClaimWise AI
+
+```text
++---------------------------------------------------------------------------------------------------+
+|                                  CLAIMWISE AI RAG PIPELINE                                        |
++---------------------------------------------------------------------------------------------------+
+  [Dokumen Korpus Inhealth]
+  14 Dokumen: 9 Markdown (.md) + 5 Corporate PDF (.pdf) dengan Running Header & Footer
+                            │
+                            ▼
+  [Modul Loader & Prapemrosesan (src/rag/loader.py & cleaning.py)]
+  - Ekstraksi teks PyPDF / UTF-8
+  - Normalisasi Unicode (NFKC) & pembersihan karakter anomali
+  - Penggabungan de-hyphenation akibat line-wrap PDF
+  - Deteksi & eliminasi otomatis header/footer berulang antarhalaman (58 tereliminasi)
+                            │
+                            ▼
+  [Pencacahan Cerdas Rekursif Berbasis Kata (src/rag/chunking.py)]
+  - Pemotongan hierarkis: Bab/Pasal/Heading -> Paragraf -> Kalimat
+  - Integritas batas kalimat: 100% chunk berakhir tepat pada tanda baca akhir kalimat
+  - Uji Komparatif 3 Konfigurasi:
+      * Konfigurasi A: 100 kata, 15 overlap (121 chunks)
+      * Konfigurasi B: 200 kata, 30 overlap (61 chunks)
+      * Konfigurasi C: 300 kata, 50 overlap (41 chunks)
+  - Metadata lengkap: doc_id, doc_title, doc_type, section_title, page, chunk_index, language
+                            │
+                            ▼
+  [Embedding & Persistensi Vektor (src/rag/embedder.py & vector_store.py)]
+  - Dua model Sentence-Transformers multibahasa teruji:
+      * intfloat/multilingual-e5-small (12 layers, 384-dim, query/passage asymmetric prefix)
+      * sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 (12 layers, 384-dim)
+  - Persistent ChromaDB Vector Store (`chroma_db/`), metrik Cosine Distance (HNSW)
+  - Ingestion Idempoten & deterministik (python -m src.rag.ingest --rebuild)
+                            │
+                            ▼
+  [Retriever Semantik & Kalibrasi Penolakan OOD (src/rag/retriever.py & demo.py)]
+  - Kueri Masuk -> Embedding (asymmetric prefixing) -> Top-K Nearest Neighbor Cosine Search
+  - Filtering Metadata Hibrida: filter instan berdasarkan doc_type (SOP, KEBIJAKAN, dsb.)
+  - Gatekeeper Ambang Batas OOD: Cosine Similarity < 0.8395 -> Penolakan "Kueri di luar domain"
+  - Penyajian Cuplikan Kontekstual & Rekomendasi Regulasi kepada Verifikator Klaim
++---------------------------------------------------------------------------------------------------+
+```
+
+### Hasil Tolok Ukur Temu Balik Semantik (Benchmark Multi-Koleksi)
+
+Evaluasi kuantitatif dilakukan terhadap 6 koleksi vektor ($2\text{ model} \times 3\text{ konfigurasi chunk}$) menggunakan 20 kueri uji terstandarisasi (5 langsung, 6 sinonim, 4 ambigu, 5 *out-of-domain*):
+
+| Nama Koleksi | Model Embedding | Konfigurasi Chunk | Hit@1 | Hit@3 | Hit@5 | MRR | Sim. In-Domain | Sim. Out-of-Domain | Gap Separasi |
+|---|---|---|---|---|---|---|---|---|---|
+| **claimwise_e5_A (Pemenang)** | **multilingual-e5-small** | **A (100w / 15ov)** | **93.33%** | **93.33%** | **100.00%** | **0.9467** | **0.8655** | **0.7915** | **+0.0740** |
+| claimwise_e5_B | multilingual-e5-small | B (200w / 30ov) | 86.67% | 93.33% | 100.00% | 0.9111 | 0.8524 | 0.7719 | +0.0805 |
+| claimwise_e5_C | multilingual-e5-small | C (300w / 50ov) | 86.67% | 86.67% | 93.33% | 0.8800 | 0.8447 | 0.7607 | +0.0840 |
+| claimwise_minilm_A | paraphrase-MiniLM-L12-v2 | A (100w / 15ov) | 86.67% | 93.33% | 100.00% | 0.9000 | 0.7208 | 0.3804 | +0.3404 |
+| claimwise_minilm_B | paraphrase-MiniLM-L12-v2 | B (200w / 30ov) | 86.67% | 93.33% | 93.33% | 0.9000 | 0.6976 | 0.3592 | +0.3385 |
+| claimwise_minilm_C | paraphrase-MiniLM-L12-v2 | C (300w / 50ov) | 80.00% | 86.67% | 93.33% | 0.8400 | 0.6865 | 0.3496 | +0.3369 |
+
+### Kalibrasi Ambang Batas Penolakan OOD (Threshold Calibration)
+
+Ambang batas dihitung secara obyektif dari data kalibrasi (10 kueri) menggunakan titik tengah antara skor kemiripan terendah in-domain dan tertinggi out-of-domain:
+
+$$\tau = \frac{\min(\text{Sim}_{\text{in-domain, cal}}) + \max(\text{Sim}_{\text{OOD, cal}})}{2}$$
+
+| Koleksi | Min Sim In-Domain | Max Sim OOD | Threshold ($\tau$) | Kalibrasi F1 | Uji F1 | Seluruh Data F1 | Akurasi OOD |
+|---|---|---|---|---|---|---|---|
+| **claimwise_e5_A** | 0.8446 | 0.8344 | **0.8395** | **1.0000** | **0.8000** | **0.9091** | **80.00%** |
+| claimwise_e5_B | 0.8256 | 0.8066 | 0.8161 | 1.0000 | 0.9091 | 0.9565 | 100.00% |
+| claimwise_e5_C | 0.8085 | 0.7850 | 0.7968 | 1.0000 | 0.9091 | 0.9565 | 100.00% |
+| claimwise_minilm_A | 0.5369 | 0.4439 | 0.4904 | 1.0000 | 1.0000 | 1.0000 | 100.00% |
+| claimwise_minilm_B | 0.5286 | 0.4144 | 0.4715 | 1.0000 | 1.0000 | 1.0000 | 100.00% |
+| claimwise_minilm_C | 0.5055 | 0.3957 | 0.4506 | 1.0000 | 1.0000 | 1.0000 | 100.00% |
+
+> [!NOTE]
+> **Justifikasi Konfigurasi Pemenang:** Koleksi `claimwise_e5_A` ditetapkan sebagai konfigurasi *default* sistem karena membukukan akurasi temu balik tertinggi (**Hit@1: 93.33%**, **Hit@3: 93.33%**, **Hit@5: 100.0%**, **MRR: 0.9467**). Granularitas 100 kata terbukti paling optimal menangkap pasal-pasal spesifik polis asuransi tanpa pengenceran semantik (*semantic dilution*).
+
+---
+
+## 8. Instalasi & Panduan Reproduksi (Astral uv)
 
 Proyek ini sepenuhnya terisolasi dan distandarisasi menggunakan manajer paket modern **[Astral uv](https://github.com/astral-sh/uv)**.
 
@@ -177,84 +293,146 @@ Proyek ini sepenuhnya terisolasi dan distandarisasi menggunakan manajer paket mo
 - Python `>=3.10`
 - Astral `uv` terpasang (`curl -LsSf https://astral.sh/uv/install.sh | sh` atau via PowerShell / Winget)
 
-### Langkah-Langkah Eksekusi
+### Langkah-Langkah Eksekusi Lengkap
+
 ```bash
-# 1. Kloning repositori dan checkout tag rilis resmi
+# 1. Kloning repositori dan masuk ke direktori proyek
 git clone https://github.com/DavinaHutabarat/ClaimWise-AI.git
 cd ClaimWise-AI
-git checkout v0.2-milestone2
 
-# 2. Sinkronisasi dependensi secara otomatis
+# 2. Sinkronisasi dependensi secara otomatis (termasuk ChromaDB & Sentence-Transformers)
 uv sync
 
-# 3. Jalankan demonstrasi modul alokasi klaim berbasis GA
+# -------------------------------------------------------------
+# MILESTONE 3: KORPUS, VECTOR STORE, BENCHMARK & DEMO CLI
+# -------------------------------------------------------------
+
+# 3. Prapemrosesan korpus: Generate PDF resmi & bersihkan naskah teks
+uv run python -m src.rag.make_pdfs
+uv run python -m src.rag.preprocess_corpus
+
+# 4. Analisis statistik pemotongan teks (Word-Aware Recursive Chunking)
+uv run python -m src.rag.chunk_stats
+
+# 5. Bangun ulang indeks ChromaDB persisten (6 koleksi vektor)
+# Catatan: Direktori chroma_db/ tidak di-commit ke Git sesuai praktik terbaik MLOps.
+# Perintah di bawah ini membangun indeks secara deterministik dan idempoten:
+uv run python -m src.rag.ingest --model all --config all --rebuild
+
+# 6. Jalankan tolak ukur evaluasi temu balik semantik & kalibrasi threshold OOD
+uv run python benchmarks/run_benchmark.py
+
+# 7. Jalankan Demo Pencarian Semantik CLI Interaktif
+# (a) Kueri In-Domain Spesifik
+uv run python -m src.rag.demo "Berapa batas waktu SLA penyelesaian klaim standar?" --k 3
+
+# (b) Kueri dengan Filter Metadata (Hybrid Search - hanya dokumen SOP)
+uv run python -m src.rag.demo "Bagaimana alur klaim jalur cepat?" --k 3 --doc-type SOP
+
+# (c) Kueri di Luar Domain (Akan ditolak otomatis oleh gatekeeper threshold)
+uv run python -m src.rag.demo "Bagaimana cara membuat rendang sapi yang empuk?"
+
+# -------------------------------------------------------------
+# MILESTONE 1 & 2: TRIASE (UCS/A*) & ALOKASI STAF (GENETIC ALGORITHM)
+# -------------------------------------------------------------
+
+# 8. Jalankan demonstrasi modul alokasi klaim berbasis GA
 uv run python solver.py
 
-# 4. Jalankan tolok ukur analisis sensitivitas GA multi-seed (10 seeds) & grafik konvergensi
+# 9. Jalankan tolok ukur analisis sensitivitas GA multi-seed (10 seeds) & grafik konvergensi
 uv run python solver.py --benchmark
 
-# 5. Jalankan modul pencarian triase Milestone 1 (UCS & A*)
+# 10. Jalankan modul pencarian triase Milestone 1 (UCS & A*)
 uv run python ucs_search.py
 
-# 6. Jalankan seluruh rangkaian pengujian otomatis (45 unit test)
+# -------------------------------------------------------------
+# PENGUJIAN OTOMATIS PENUH (TEST SUITE)
+# -------------------------------------------------------------
+
+# 11. Jalankan seluruh rangkaian pengujian unit otomatis (71 unit test)
 uv run pytest -v
 ```
 
 ---
 
-## 8. Hasil Pengujian Otomatis (pytest: 45/45 Passed - 100%)
+## 9. Hasil Pengujian Otomatis (pytest: 71/71 Passed - 100%)
 
-Seluruh logika triase, heuristik search, representasi kromosom GA, sistem penalti, operator evolusi, kepatuhan batas beban kerja, serta kasus ekstrem diuji oleh **45 unit test otomatis**:
+Seluruh logika triase rute klaim, heuristik optimasi GA multi-objektif, pembersih korpus dokumen, chunker rekursif, persistensi vektor ChromaDB, filtering hibrida, dan metrik temu balik divalidasi oleh **71 unit test otomatis**:
 
 ```text
 ============================= test session starts =============================
 platform win32 -- Python 3.11.16, pytest-9.1.1, pluggy-1.6.0
 rootdir: C:\Users\User\Documents\GitHub\ClaimWise-AI
 configfile: pyproject.toml
-collected 45 items
+collected 71 items
 
-test_solver.py::test_role_compatibility_logic PASSED                     [  2%]
-test_solver.py::test_evaluation_detects_role_mismatch_penalty PASSED     [  4%]
-test_solver.py::test_evaluation_detects_financial_excess_penalty PASSED  [  6%]
-test_solver.py::test_evaluation_detects_hospital_conflict_penalty PASSED [  8%]
-test_solver.py::test_evaluation_detects_night_shift_sla_penalty PASSED   [ 11%]
-test_solver.py::test_evaluation_detects_conflict_group_penalty PASSED    [ 13%]
-test_solver.py::test_evaluation_detects_workload_capacity_penalty PASSED [ 15%]
-test_solver.py::test_tournament_selection_picks_fitter_individual PASSED [ 17%]
-test_solver.py::test_elitism_preserves_best_individuals PASSED           [ 20%]
-test_solver.py::test_ga_finds_zero_violation_solution PASSED             [ 22%]
-test_solver.py::test_ga_workload_capacity_compliance PASSED              [ 24%]
-test_solver.py::test_ga_separation_of_duties_compliance PASSED           [ 26%]
-test_solver.py::test_edge_case_zero_claims PASSED                        [ 28%]
-test_solver.py::test_edge_case_single_claim_boundary PASSED              [ 31%]
-test_solver.py::test_edge_case_over_constrained_graceful_handling PASSED [ 33%]
-test_solver.py::test_edge_case_specialist_bottleneck PASSED              [ 35%]
-test_solver.py::test_edge_case_clique_of_conflicts PASSED                [ 37%]
-test_solver.py::test_edge_case_extreme_claim_amount_exceeds_all PASSED   [ 40%]
-test_solver.py::test_seed_reproducibility PASSED                         [ 42%]
-test_solver.py::test_cost_breakdown_calculation PASSED                   [ 44%]
-test_solver.py::test_repair_individual_remedies_infeasible_chromosome PASSED [ 46%]
-test_solver.py::test_large_scale_100_claims_achieves_zero_violations PASSED [ 48%]
-test_ucs_search.py::test_low_risk_classification PASSED                  [ 51%]
-test_ucs_search.py::test_high_risk_classification PASSED                 [ 53%]
+test_solver.py::test_role_compatibility_logic PASSED                     [  1%]
+test_solver.py::test_evaluation_detects_role_mismatch_penalty PASSED     [  2%]
+test_solver.py::test_evaluation_detects_financial_excess_penalty PASSED  [  4%]
+test_solver.py::test_evaluation_detects_hospital_conflict_penalty PASSED [  5%]
+test_solver.py::test_evaluation_detects_night_shift_sla_penalty PASSED   [  7%]
+test_solver.py::test_evaluation_detects_conflict_group_penalty PASSED    [  8%]
+test_solver.py::test_evaluation_detects_workload_capacity_penalty PASSED [  9%]
+test_solver.py::test_tournament_selection_picks_fitter_individual PASSED [ 11%]
+test_solver.py::test_elitism_preserves_best_individuals PASSED           [ 12%]
+test_solver.py::test_ga_finds_zero_violation_solution PASSED             [ 14%]
+test_solver.py::test_ga_workload_capacity_compliance PASSED              [ 15%]
+test_solver.py::test_ga_separation_of_duties_compliance PASSED           [ 16%]
+test_solver.py::test_edge_case_zero_claims PASSED                        [ 18%]
+test_solver.py::test_edge_case_single_claim_boundary PASSED              [ 19%]
+test_solver.py::test_edge_case_over_constrained_graceful_handling PASSED [ 21%]
+test_solver.py::test_edge_case_specialist_bottleneck PASSED              [ 22%]
+test_solver.py::test_edge_case_clique_of_conflicts PASSED                [ 23%]
+test_solver.py::test_edge_case_extreme_claim_amount_exceeds_all PASSED   [ 25%]
+test_solver.py::test_seed_reproducibility PASSED                         [ 26%]
+test_solver.py::test_cost_breakdown_calculation PASSED                   [ 28%]
+test_solver.py::test_repair_individual_remedies_infeasible_chromosome PASSED [ 29%]
+test_solver.py::test_large_scale_100_claims_achieves_zero_violations PASSED [ 30%]
+test_ucs_search.py::test_low_risk_classification PASSED                  [ 32%]
+test_ucs_search.py::test_high_risk_classification PASSED                 [ 33%]
 ... (21 unit test Milestone 1 lainnya) ...
-test_ucs_search.py::test_negative_edge_weight_raises_error PASSED        [100%]
+tests/test_cleaning.py::test_unicode_normalization PASSED                 [ 64%]
+tests/test_cleaning.py::test_hyphenation_repair PASSED                    [ 66%]
+tests/test_cleaning.py::test_repeating_header_footer_removal PASSED      [ 67%]
+tests/test_cleaning.py::test_markdown_cleanup_preserves_headers PASSED   [ 69%]
+tests/test_cleaning.py::test_clean_document_text_end_to_end PASSED       [ 70%]
+tests/test_cleaning.py::test_clean_document_statistics PASSED            [ 71%]
+tests/test_cleaning.py::test_clean_document_with_disclaimer_removal PASSED [ 73%]
+tests/test_chunking.py::test_chunk_configs_defined PASSED                [ 74%]
+tests/test_chunking.py::test_chunk_document_basic PASSED                 [ 76%]
+tests/test_chunking.py::test_sentence_boundary_preservation PASSED       [ 77%]
+tests/test_chunking.py::test_section_title_metadata_propagation PASSED   [ 78%]
+tests/test_chunking.py::test_deterministic_chunk_ids PASSED               [ 80%]
+tests/test_chunking.py::test_chunk_overlap_present PASSED                 [ 81%]
+tests/test_chunking.py::test_small_tail_chunk_merged PASSED               [ 83%]
+tests/test_chunking.py::test_empty_or_whitespace_document PASSED         [ 84%]
+tests/test_vector_store.py::test_vector_store_initialization PASSED      [ 85%]
+tests/test_vector_store.py::test_build_collection_upsert_idempotent PASSED [ 87%]
+tests/test_vector_store.py::test_cosine_similarity_calculation PASSED    [ 88%]
+tests/test_vector_store.py::test_metadata_filtering_hybrid_search PASSED  [ 90%]
+tests/test_vector_store.py::test_query_returns_expected_metadata PASSED  [ 91%]
+tests/test_vector_store.py::test_persistence_across_client_instances PASSED [ 92%]
+tests/test_vector_store.py::test_rebuild_flag_clears_collection PASSED    [ 94%]
+tests/test_benchmark_metrics.py::test_hit_at_k_calculation PASSED        [ 95%]
+tests/test_benchmark_metrics.py::test_mrr_calculation PASSED             [ 97%]
+tests/test_benchmark_metrics.py::test_mean_similarity_and_gap PASSED     [ 98%]
+tests/test_benchmark_metrics.py::test_threshold_calibration_accuracy PASSED [100%]
 
-============================= 45 passed in 0.36s ==============================
+============================= 71 passed in 16.48s =============================
 ```
 
 ---
 
-## 9. Distribusi Peran Tim (PjBL)
+## 10. Distribusi Peran Tim (PjBL)
 
 | Nama Mahasiswa | NIM | Peran Enterprise AI (Panduan PjBL) | Tanggung Jawab & Kontribusi Teknis |
 |---|---|---|---|
-| **Davina Olivia Yosefanny Hutabarat** | **12S24047** | **AI Architecture & Model Lead** | • Perancangan skema kromosom diskret integer dan formulasi fungsi kebugaran multi-objektif GA.<br>• Implementasi algoritma GA dengan turnamen, crossover dua titik, mutasi adaptif, dan elitisme (`solver.py`).<br>• Kalibrasi sistem penalti bertingkat untuk batasan hukum dan SOP OJK.<br>• Evaluasi konvergensi kebugaran antar generasi dan ketahanan kasus ekstrem. |
-| **Pedro Simangunsong** | **12S24011** | **Integration & Interface Engineer + QA, Evaluation & Ethics Lead** | • Pembangunan operator perbaikan heuristik (*Greedy Lamarckian Repair*) menjamin kelayakan 100%.<br>• Perancangan dan validasi suite pengujian otomatis `test_solver.py` (22 unit test).<br>• Validasi kepatuhan hukum batasan UU Ketenagakerjaan No. 13/2003 dan POJK No. 69/2016.<br>• Konfigurasi lingkungan terpadu Astral `uv` (`pyproject.toml` v0.2.0), antarmuka CLI (`--benchmark`), dan rilis tag Git `v0.2-milestone2`. |
-| **Jody Alfonso Siahaan** | **12S24039** | **Data & Knowledge Engineer** | • Pemodelan generator data sintetis klaim realistis (`generate_benchmark_instance`).<br>• Audit etika AI bebas konflik kepentingan dan kepatuhan data privasi.<br>• Analisis sensitivitas empiris 10 seeds dan pembangkitan visualisasi kurva konvergensi Matplotlib (`docs/convergence_curve.png`). |
+| **Davina Olivia Yosefanny Hutabarat** | **12S24047** | **AI Architecture & Model Lead** | • Perancangan skema kromosom GA & formulasi fungsi kebugaran multi-objektif (M2).<br>• Arsitektur embedding dual-model (`multilingual-e5-small` & `paraphrase-MiniLM-L12-v2`) dengan asymmetric query/passage handling (M3).<br>• Perancangan skema metadata hierarkis dan kalibrasi formula ambang batas OOD rejection (M3). |
+| **Pedro Simangunsong** | **12S24011** | **Integration & Interface Engineer + QA, Evaluation & Ethics Lead** | • Pembangunan operator perbaikan *Greedy Lamarckian Repair* GA kelayakan 100% (M2).<br>• Implementasi Persistent ChromaDB Vector Store (`src/rag/vector_store.py`) dengan verifikasi idempotensi upsert (M3).<br>• Pengembangan antarmuka demo interaktif CLI (`src/rag/demo.py`) dan runner benchmark evaluasi (`benchmarks/run_benchmark.py`).<br>• Desain dan otomatisasi pengujian unit lengkap 71 tests (100% passed). |
+| **Jody Alfonso Siahaan** | **12S24039** | **Data & Knowledge Engineer** | • Pemodelan generator data sintetis klaim & analisis sensitivitas GA 10 seeds (M2).<br>• Penyusunan 14 dokumen korpus enterprise internal Inhealth (10.000+ kata) dan generator PDF resmi ReportLab (M3).<br>• Pembangunan pembersih teks cerdas (de-hyphenation & eliminasi 58 header/footer) dan recursive word-aware chunker (M3).<br>• Visualisasi grafik distribusi panjang chunk & visualisasi performa benchmark temu balik semantik 300 DPI. |
 
 ---
 
-## 10. Lisensi
+## 11. Lisensi
 
 Proyek ini dilisensikan di bawah ketentuan lisensi terbuka **[MIT License](./LICENSE)**.
