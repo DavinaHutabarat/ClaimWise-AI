@@ -1,0 +1,7 @@
+collection_name,model,config,hit_at_1,hit_at_3,hit_at_5,mrr,avg_top1_sim_indomain,avg_top1_sim_ood,similarity_gap
+claimwise_minilm_A,minilm,A,0.5333,0.8667,1.0,0.7189,0.6528,0.3011,0.3517
+claimwise_minilm_B,minilm,B,0.6667,0.8,0.8667,0.7356,0.5934,0.2866,0.3068
+claimwise_minilm_C,minilm,C,0.4667,0.6,0.9333,0.6067,0.5411,0.2706,0.2705
+claimwise_e5_A,e5,A,0.9333,0.9333,1.0,0.9467,0.877,0.8055,0.0715
+claimwise_e5_B,e5,B,0.8,0.8667,1.0,0.8667,0.8696,0.8085,0.0611
+claimwise_e5_C,e5,C,0.8,0.9333,0.9333,0.8444,0.8619,0.8101,0.0518

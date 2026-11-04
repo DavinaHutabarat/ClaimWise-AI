@@ -1,0 +1,7 @@
+collection_name,model,config,optimal_threshold,cal_f1,test_precision,test_recall,test_f1,all_precision,all_recall,all_f1
+claimwise_minilm_A,minilm,A,0.3543,1.0,1.0,0.5,0.6667,1.0,0.8,0.8889
+claimwise_minilm_B,minilm,B,0.3533,1.0,1.0,0.5,0.6667,1.0,0.8,0.8889
+claimwise_minilm_C,minilm,C,0.4233,0.8571,0.5,0.5,0.5,0.6667,0.8,0.7273
+claimwise_e5_A,e5,A,0.8395,1.0,0.6667,1.0,0.8,0.8333,1.0,0.9091
+claimwise_e5_B,e5,B,0.8363,1.0,0.6667,1.0,0.8,0.8333,1.0,0.9091
+claimwise_e5_C,e5,C,0.832,1.0,0.6667,1.0,0.8,0.8333,1.0,0.9091

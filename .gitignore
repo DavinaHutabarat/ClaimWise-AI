@@ -1,6 +1,7 @@
 # Python
 __pycache__/
 *.py[cod]
+*$py.class
 *.egg-info/
 .pytest_cache/
 
@@ -15,3 +16,19 @@ uv.lock
 
 # Env
 .env
+
+# Vector Database & Model Cache (Milestone 3)
+chroma_db/
+data/chroma_db/
+.chroma/
+.cache/
+hf_cache/
+models/
+*.bin
+*.pt
+
+# Pastikan korpus data dan hasil benchmark tetap dilacak git
+!data/corpus/
+!data/corpus/**
+!benchmarks/results/
+!benchmarks/results/**
