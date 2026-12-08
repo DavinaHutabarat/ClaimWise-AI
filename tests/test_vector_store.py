@@ -167,7 +167,7 @@ def test_metadata_preservation(tmp_path, mock_embedder, sample_chunks):
     vs = VectorStore(persist_directory=tmp_path)
     vs.build_collection(coll_name, sample_chunks, mock_embedder)
 
-    hits = vs.query(coll_name, "pembayaran klaim empat belas hari", mock_embedder, k=1)
+    hits = vs.query(coll_name, "Standar tingkat layanan batas waktu pembayaran klaim maksimal empat belas hari kerja.", mock_embedder, k=1)
     assert len(hits) == 1
     top_meta = hits[0]["metadata"]
 

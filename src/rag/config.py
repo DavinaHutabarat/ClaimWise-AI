@@ -28,7 +28,7 @@ DATA_DIR = PROJECT_ROOT / "data"
 CORPUS_RAW_DIR = DATA_DIR / "corpus" / "raw"
 CORPUS_PROCESSED_DIR = DATA_DIR / "corpus" / "processed"
 CORPUS_MANIFEST_PATH = CORPUS_PROCESSED_DIR / "corpus_manifest.json"
-CHROMA_DB_DIR = PROJECT_ROOT / "chroma_db"
+CHROMA_DB_DIR=DATA_DIR / "chroma_db"
 BENCHMARKS_RESULTS_DIR = PROJECT_ROOT / "benchmarks" / "results"
 
 # Spesifikasi Model Embedding yang Didukung

@@ -22,10 +22,13 @@ keywords = [
 ]
 dependencies = [
     "chromadb>=1.5.9",
+    "fastmcp>=4.1.8",
+    "google-genai>=2.33.0",
     "matplotlib>=3.8.0",
     "numpy>=1.26.0",
     "pandas>=2.3.3",
     "pypdf>=6.21.4",
+    "python-dotenv>=1.2.4",
     "reportlab>=5.1.0",
     "scikit-learn>=1.7.2",
     "sentence-transformers>=6.2.0",

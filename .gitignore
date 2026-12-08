@@ -32,3 +32,4 @@ models/
 !data/corpus/**
 !benchmarks/results/
 !benchmarks/results/**
+data/claimwise.db
