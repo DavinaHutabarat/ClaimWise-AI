@@ -11,8 +11,9 @@ Fitur kunci:
     sehingga setiap langkah dapat direkam sebagai thought trace).
   - Self-correction: galat alat dikembalikan ke LLM sebagai Observation agar argumen diperbaiki.
   - Guard: batas langkah, deteksi panggilan duplikat (anti infinite-loop), retry galat API sementara.
-  - Mitigasi halusinasi: threshold similarity 0.50 (M3), sitasi wajib [INH-XXX-000 | judul | chunk n],
-    verifikasi sitasi terhadap dokumen yang benar-benar diambil, dan penolakan aman deterministik.
+  - Mitigasi halusinasi: threshold similarity 0.8395 (kalibrasi E5 Milestone 3),
+    sitasi wajib [INH-XXX-000 | judul | chunk n], verifikasi sitasi terhadap
+    dokumen yang benar-benar diambil, dan penolakan aman deterministik.
 
 Pemakaian:
   python agent_core.py --query "Berapa batas waktu penyelesaian klaim?"
@@ -25,6 +26,7 @@ import json
 import os
 import re
 import sys
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -37,21 +39,44 @@ from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
 
+from src.rag.config import (
+    CHROMA_DB_DIR as RAG_CHROMA_DB_DIR,
+    DEFAULT_COLLECTION_NAME,
+    DEFAULT_THRESHOLD,
+    MODEL_E5,
+    SUPPORTED_MODELS,
+)
+
 load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent
 
 # --------------------------------------------------------------------------- #
-# KONFIGURASI (ubah lewat file .env; samakan dengan kode Milestone 3 Anda)
+# KONFIGURASI (selaras dengan kalibrasi Milestone 3; dapat diubah lewat .env)
 # --------------------------------------------------------------------------- #
 MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-CHROMA_DIR = Path(os.getenv("CHROMA_DB_DIR", BASE_DIR / "data" / "chroma_db"))
-CHROMA_COLLECTION = os.getenv("CHROMA_COLLECTION", "inhealth_corpus")
-EMBED_MODEL = os.getenv("EMBED_MODEL", "paraphrase-multilingual-MiniLM-L12-v2")
-SIM_THRESHOLD = float(os.getenv("SIM_THRESHOLD", "0.50"))   # hasil kalibrasi Milestone 3
+_env_chroma = os.getenv("CHROMA_DB_DIR")
+CHROMA_DIR = Path(_env_chroma) if _env_chroma else RAG_CHROMA_DB_DIR
+CHROMA_COLLECTION = os.getenv("CHROMA_COLLECTION", DEFAULT_COLLECTION_NAME)   # claimwise_e5_A
+EMBED_MODEL = os.getenv("EMBED_MODEL", MODEL_E5.model_name)                   # intfloat/multilingual-e5-small
+EMBED_QUERY_PREFIX = os.getenv(
+    "EMBED_QUERY_PREFIX",
+    MODEL_E5.query_prefix if "e5" in EMBED_MODEL.lower() else "",
+)
+SIM_THRESHOLD = float(os.getenv("SIM_THRESHOLD", str(DEFAULT_THRESHOLD)))     # 0.8395 (kalibrasi M3)
 TOP_K = int(os.getenv("RAG_TOP_K", "4"))
 MAX_STEPS = int(os.getenv("AGENT_MAX_STEPS", "8"))
+MAX_INPUT_CHARS = int(os.getenv("AGENT_MAX_INPUT_CHARS", "4000"))
+LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "45.0"))
+MCP_TIMEOUT_SECONDS = float(os.getenv("MCP_TIMEOUT_SECONDS", "15.0"))
 MCP_SERVER_SCRIPT = BASE_DIR / "mcp_server.py"
 RAG_TOOL = "search_knowledge_base"
+ALL_TOOL_NAMES = (
+    RAG_TOOL,
+    "check_policy_status",
+    "get_claim_status",
+    "find_eligible_verifiers",
+    "calculate_claim_route",
+)
 
 # Kode dokumen sesuai Tabel 1.1 Milestone 3 (kunci = nomor awal nama berkas / doc_id)
 DOC_CODES = {
@@ -96,21 +121,42 @@ class KnowledgeBase:
     """Pembungkus pencarian semantik ChromaDB (cosine) dengan threshold penolakan out-of-domain."""
 
     def __init__(self, persist_dir=CHROMA_DIR, collection_name=CHROMA_COLLECTION,
-                 embed_model=EMBED_MODEL, threshold=SIM_THRESHOLD):
+                 embed_model=EMBED_MODEL, threshold=SIM_THRESHOLD,
+                 query_prefix: Optional[str] = None):
         self.persist_dir, self.collection_name = Path(persist_dir), collection_name
         self.embed_model_name, self.threshold = embed_model, threshold
+        if query_prefix is not None:
+            self.query_prefix = query_prefix
+        elif "e5" in str(embed_model).lower():
+            self.query_prefix = MODEL_E5.query_prefix
+        else:
+            self.query_prefix = ""
         self._collection = None
         self._embedder = None
+
+    def _resolve_model_alias(self) -> Optional[str]:
+        low = str(self.embed_model_name).lower()
+        for alias, spec in SUPPORTED_MODELS.items():
+            if low == alias or low == spec.model_name.lower():
+                return alias
+        return None
 
     def _load(self):
         if self._collection is not None:
             return
         import chromadb
+        from chromadb.config import Settings
         from sentence_transformers import SentenceTransformer
+
         if not self.persist_dir.exists():
-            raise RuntimeError(f"Folder ChromaDB tidak ditemukan: {self.persist_dir}. "
-                               "Atur CHROMA_DB_DIR di .env sesuai path PersistentClient Milestone 3.")
-        client = chromadb.PersistentClient(path=str(self.persist_dir))
+            raise RuntimeError(
+                f"Folder ChromaDB tidak ditemukan: {self.persist_dir}. "
+                "Jalankan `uv run python -m src.rag.ingest --model e5 --config A` atau atur CHROMA_DB_DIR di .env."
+            )
+        client = chromadb.PersistentClient(
+            path=str(self.persist_dir),
+            settings=Settings(anonymized_telemetry=False),
+        )
         names = [c if isinstance(c, str) else c.name for c in client.list_collections()]
         if not names:
             raise RuntimeError("ChromaDB kosong. Jalankan pipeline indexing Milestone 3 terlebih dahulu.")
@@ -121,9 +167,30 @@ class KnowledgeBase:
                 raise RuntimeError(
                     f"Collection '{self.collection_name}' tidak ditemukan. Collection tersedia: {names}. "
                     "Isi CHROMA_COLLECTION di .env dengan collection yang memakai model embedding "
-                    f"{self.embed_model_name} dan konfigurasi chunking terpilih Milestone 3.")
+                    f"{self.embed_model_name} dan konfigurasi chunking terpilih Milestone 3."
+                )
         self._collection = client.get_collection(self.collection_name)
-        self._embedder = SentenceTransformer(self.embed_model_name)
+        alias = self._resolve_model_alias()
+        if alias is not None:
+            from src.rag.embedder import Embedder
+            self._embedder = Embedder(alias)
+        else:
+            try:
+                self._embedder = SentenceTransformer(self.embed_model_name, local_files_only=True)
+            except Exception:
+                self._embedder = SentenceTransformer(self.embed_model_name)
+
+    def _encode_query(self, query: str) -> list:
+        clean_q = query.strip()
+        if hasattr(self._embedder, "embed_query"):
+            if self.query_prefix == self._embedder.spec.query_prefix:
+                return [self._embedder.embed_query(clean_q).tolist()]
+            prefixed = f"{self.query_prefix}{clean_q}" if self.query_prefix else clean_q
+            return self._embedder.model.encode(
+                [prefixed], normalize_embeddings=True, show_progress_bar=False
+            ).tolist()
+        prefixed = f"{self.query_prefix}{clean_q}" if self.query_prefix else clean_q
+        return self._embedder.encode([prefixed], normalize_embeddings=True).tolist()
 
     @staticmethod
     def doc_code(doc_id: str) -> str:
@@ -133,32 +200,59 @@ class KnowledgeBase:
     def search(self, query: str, top_k: int = TOP_K, checkpoint_stage: Optional[str] = None) -> dict:
         self._load()
         top_k = max(1, min(int(top_k or TOP_K), 8))
-        emb = self._embedder.encode([query], normalize_embeddings=True).tolist()
+        count = self._collection.count()
+        if count == 0 or not query or not query.strip():
+            return {
+                "status": "no_relevant_documents",
+                "top_similarity": 0.0,
+                "threshold": self.threshold,
+                "message": "Koleksi kosong atau kueri kosong.",
+            }
+        actual_k = min(top_k, count)
+        emb = self._encode_query(query)
         where = {"checkpoint_stage": checkpoint_stage} if checkpoint_stage else None
-        res = self._collection.query(query_embeddings=emb, n_results=top_k, where=where,
+        res = self._collection.query(query_embeddings=emb, n_results=actual_k, where=where,
                                      include=["documents", "metadatas", "distances"])
         if where and not res["ids"][0]:  # filter terlalu sempit -> ulangi tanpa filter
-            res = self._collection.query(query_embeddings=emb, n_results=top_k,
+            res = self._collection.query(query_embeddings=emb, n_results=actual_k,
                                          include=["documents", "metadatas", "distances"])
         hits = []
         for text, meta, dist in zip(res["documents"][0], res["metadatas"][0], res["distances"][0]):
-            sim = round(1.0 - float(dist), 4)          # jarak cosine -> similarity (Milestone 3, Bab 2.2)
+            sim = round(max(0.0, min(1.0, 1.0 - float(dist))), 4)  # jarak cosine -> similarity (M3)
             meta = meta or {}
-            code = self.doc_code(meta.get("doc_id", ""))
-            title = meta.get("title", "Dokumen Inhealth")
+            code = meta.get("doc_code") if meta.get("doc_code") not in (None, "", "-") else self.doc_code(meta.get("doc_id", ""))
+            title = meta.get("doc_title") or meta.get("title") or "Dokumen Inhealth"
             idx = meta.get("chunk_index", "?")
-            hits.append({"citation": f"[{code} | {title} | chunk {idx}]", "doc_code": code,
-                         "title": title, "chunk_index": idx, "similarity": sim, "text": text})
+            hits.append({
+                "citation": f"[{code} | {title} | chunk {idx}]",
+                "doc_code": code,
+                "doc_id": meta.get("doc_id", ""),
+                "doc_type": meta.get("doc_type", ""),
+                "section_title": meta.get("section_title", ""),
+                "title": title,
+                "chunk_index": idx,
+                "similarity": sim,
+                "text": text,
+            })
         top_score = max((h["similarity"] for h in hits), default=0.0)
         relevant = [h for h in hits if h["similarity"] >= self.threshold]
         if top_score < self.threshold or not relevant:
-            return {"status": "no_relevant_documents", "top_similarity": top_score,
-                    "threshold": self.threshold,
-                    "message": "Tidak ada dokumen korpus yang relevan (di bawah threshold). "
-                               "Jangan menjawab dari pengetahuan luar; sampaikan bahwa informasi tidak ditemukan."}
-        return {"status": "ok", "top_similarity": top_score, "threshold": self.threshold,
-                "results": relevant,
-                "instruction": "Jawab hanya dari 'text' di bawah ini dan sertakan field 'citation' apa adanya."}
+            return {
+                "status": "no_relevant_documents",
+                "top_similarity": top_score,
+                "threshold": self.threshold,
+                "collection": self.collection_name,
+                "message": "Tidak ada dokumen korpus yang relevan (di bawah threshold). "
+                           "Jangan menjawab dari pengetahuan luar; sampaikan bahwa informasi tidak ditemukan.",
+            }
+        return {
+            "status": "ok",
+            "top_similarity": top_score,
+            "threshold": self.threshold,
+            "collection": self.collection_name,
+            "results": relevant,
+            "instruction": "Jawab hanya dari 'text' di bawah ini dan sertakan field 'citation' apa adanya.",
+        }
 
 
 RAG_DECLARATION = types.FunctionDeclaration(
@@ -197,6 +291,10 @@ class AgentResult:
     citations: list = field(default_factory=list)
     grounding_ok: bool = True
     grounding_note: str = ""
+    retrieved_chunks: list = field(default_factory=list)
+    tool_statuses: dict = field(default_factory=dict)
+    aborted: bool = False
+    error: str = ""
 
     def to_markdown(self) -> str:
         icon = {"thought": "Thought", "action": "Action", "observation": "Observation",
@@ -235,51 +333,177 @@ def _tool_schema(tool) -> dict:
     return getattr(tool, "input_schema", None) or getattr(tool, "inputSchema")
 
 
+def _extract_plain_text(content: Any) -> str:
+    """Ekstrak teks bersih dari format string atau daftar blok Gradio 6."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and item.get("type") == "text":
+                parts.append(str(item.get("text", "")))
+        return "\n".join(parts)
+    return str(content or "")
+
+
+def _format_api_error(exc: Exception) -> str:
+    """Ubah galat API/jaringan menjadi pesan ramah pengguna tanpa stack trace."""
+    code = getattr(exc, "code", None)
+    if code == 429 or "429" in str(exc) or "RESOURCE_EXHAUSTED" in str(exc):
+        return ("Kuota / batas laju API Gemini (HTTP 429) sedang penuh. "
+                "Tunggu beberapa detik lalu kirim ulang pertanyaan Anda.")
+    if code in (401, 403) or "API_KEY_INVALID" in str(exc):
+        return ("Kunci API Gemini tidak valid atau ditolak (HTTP 401/403). "
+                "Periksa nilai GEMINI_API_KEY pada file .env.")
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError)):
+        return "Permintaan ke layanan AI melebihi batas waktu (timeout). Silakan coba lagi."
+    return f"Terjadi gangguan layanan ({type(exc).__name__}): {exc}"
+
+
 # --------------------------------------------------------------------------- #
 # AGEN REACT
 # --------------------------------------------------------------------------- #
 class ReActAgent:
-    def __init__(self, kb: Optional[KnowledgeBase] = None, max_steps: int = MAX_STEPS, api_key: Optional[str] = None):
-        key = api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+    def __init__(
+        self,
+        kb: Optional[KnowledgeBase] = None,
+        max_steps: int = MAX_STEPS,
+        api_key: Optional[str] = None,
+        mcp_script: Path = MCP_SERVER_SCRIPT,
+        llm_timeout: float = LLM_TIMEOUT_SECONDS,
+        mcp_timeout: float = MCP_TIMEOUT_SECONDS,
+        max_input_chars: int = MAX_INPUT_CHARS,
+    ):
+        key = (api_key if api_key is not None else (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "")).strip()
         if not key:
             raise RuntimeError("GEMINI_API_KEY belum diatur. Salin .env.example menjadi .env dan isi API key.")
         self.client = genai.Client(api_key=key)
         self.kb = kb or KnowledgeBase()
         self.max_steps = max_steps
+        self.mcp_script = Path(mcp_script)
+        self.llm_timeout = llm_timeout
+        self.mcp_timeout = mcp_timeout
+        self.max_input_chars = max_input_chars
         self.mcp: Optional[Client] = None
+        self.mcp_available: bool = False
+        self.mcp_error: str = ""
         self.declarations: list = [RAG_DECLARATION]
         self.mcp_tool_names: set = set()
 
     async def __aenter__(self):
-        transport = PythonStdioTransport(MCP_SERVER_SCRIPT, python_cmd=sys.executable)
+        self.declarations = [RAG_DECLARATION]
+        self.mcp_tool_names = set()
+        if not self.mcp_script.is_file():
+            self.mcp = None
+            self.mcp_available = False
+            self.mcp_error = f"Skrip server MCP tidak ditemukan: {self.mcp_script}"
+            return self
+        transport = PythonStdioTransport(self.mcp_script, python_cmd=sys.executable)
         self.mcp = Client(transport)
-        await self.mcp.__aenter__()
-        for t in await self.mcp.list_tools():
-            self.mcp_tool_names.add(t.name)
-            self.declarations.append(types.FunctionDeclaration(
-                name=t.name, description=t.description or "", parameters_json_schema=_tool_schema(t)))
+        try:
+            await asyncio.wait_for(self.mcp.__aenter__(), timeout=self.mcp_timeout)
+            tools = await asyncio.wait_for(self.mcp.list_tools(), timeout=self.mcp_timeout)
+            for t in tools:
+                self.mcp_tool_names.add(t.name)
+                self.declarations.append(types.FunctionDeclaration(
+                    name=t.name, description=t.description or "", parameters_json_schema=_tool_schema(t)))
+            self.mcp_available = True
+            self.mcp_error = ""
+        except Exception as e:
+            self.mcp_available = False
+            self.mcp_error = f"Server MCP tidak dapat dihubungi ({type(e).__name__}: {e})"
+            try:
+                await self.mcp.__aexit__(None, None, None)
+            except Exception:
+                pass
+            self.mcp = None
         return self
 
     async def __aexit__(self, *exc):
         if self.mcp is not None:
-            await self.mcp.__aexit__(*exc)
+            try:
+                await self.mcp.__aexit__(*exc)
+            except Exception:
+                pass
+            self.mcp = None
 
-    # -- panggilan LLM dengan retry untuk galat sementara (429/5xx) --
-    async def _generate(self, contents, with_tools=True):
-        cfg = types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT, temperature=0.1,
+    def _build_config(self, with_tools: bool = True) -> types.GenerateContentConfig:
+        return types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            temperature=0.1,
             thinking_config=types.ThinkingConfig(include_thoughts=True),
             tools=[types.Tool(function_declarations=self.declarations)] if with_tools else None,
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
         )
-        delay = 2.0
+
+    def _build_contents(self, question: str, history: Optional[list] = None) -> list:
+        contents = []
+        if history:
+            for msg in history[-16:]:
+                role_raw = msg.get("role", "user") if isinstance(msg, dict) else "user"
+                role = "model" if role_raw == "assistant" else "user"
+                text = _extract_plain_text(msg.get("content", "") if isinstance(msg, dict) else msg).strip()
+                if text:
+                    contents.append(types.Content(role=role, parts=[types.Part(text=text)]))
+        contents.append(types.Content(role="user", parts=[types.Part(text=question)]))
+        return contents
+
+    def _validate_question(self, question: str) -> Optional[str]:
+        if not isinstance(question, str) or not question.strip():
+            return "Pertanyaan tidak boleh kosong. Silakan ketik pertanyaan seputar SOP, kebijakan, polis, atau klaim Inhealth."
+        if len(question) > self.max_input_chars:
+            return (f"Pertanyaan terlalu panjang ({len(question):,} karakter; batas maksimal {self.max_input_chars:,} karakter). "
+                    "Mohon ringkas pertanyaan Anda agar dapat diproses dengan akurat.")
+        return None
+
+    # -- panggilan LLM dengan retry untuk galat sementara (429/5xx) & timeout --
+    async def _generate(self, contents, with_tools=True):
+        cfg = self._build_config(with_tools=with_tools)
+        delay = 1.5
         for attempt in range(4):
             try:
-                return await self.client.aio.models.generate_content(model=MODEL_NAME, contents=contents, config=cfg)
+                return await asyncio.wait_for(
+                    self.client.aio.models.generate_content(model=MODEL_NAME, contents=contents, config=cfg),
+                    timeout=self.llm_timeout,
+                )
             except genai_errors.APIError as e:
                 if getattr(e, "code", None) in (429, 500, 503, 504) and attempt < 3:
                     await asyncio.sleep(delay)
                     delay *= 2
+                    continue
+                raise
+            except (asyncio.TimeoutError, TimeoutError):
+                if attempt < 1:
+                    await asyncio.sleep(1.0)
+                    continue
+                raise
+
+    # -- streaming token asli Gemini dengan retry sebelum token pertama --
+    async def _generate_stream(self, contents, with_tools=True):
+        cfg = self._build_config(with_tools=with_tools)
+        delay = 1.5
+        for attempt in range(4):
+            yielded = False
+            try:
+                stream = await asyncio.wait_for(
+                    self.client.aio.models.generate_content_stream(model=MODEL_NAME, contents=contents, config=cfg),
+                    timeout=self.llm_timeout,
+                )
+                async for chunk in stream:
+                    yielded = True
+                    yield chunk
+                return
+            except genai_errors.APIError as e:
+                if not yielded and getattr(e, "code", None) in (429, 500, 503, 504) and attempt < 3:
+                    await asyncio.sleep(delay)
+                    delay *= 2
+                    continue
+                raise
+            except (asyncio.TimeoutError, TimeoutError):
+                if not yielded and attempt < 1:
+                    await asyncio.sleep(1.0)
                     continue
                 raise
 
@@ -289,11 +513,19 @@ class ReActAgent:
             if name == RAG_TOOL:
                 if not isinstance(args.get("query"), str) or not args["query"].strip():
                     return {"error": "Argumen 'query' wajib berupa teks tidak kosong."}, False
-                out = await asyncio.to_thread(self.kb.search, args["query"], args.get("top_k", TOP_K),
-                                              args.get("checkpoint_stage"))
+                out = await asyncio.wait_for(
+                    asyncio.to_thread(self.kb.search, args["query"], args.get("top_k", TOP_K),
+                                      args.get("checkpoint_stage")),
+                    timeout=self.mcp_timeout,
+                )
                 return out, out.get("status") == "ok"
             if name in self.mcp_tool_names:
-                res = await self.mcp.call_tool(name, args, raise_on_error=False)
+                if self.mcp is None or not self.mcp_available:
+                    return {"error": self.mcp_error or "Server MCP tidak aktif/terputus."}, False
+                res = await asyncio.wait_for(
+                    self.mcp.call_tool(name, args, raise_on_error=False),
+                    timeout=self.mcp_timeout,
+                )
                 text = _mcp_text(res)
                 if res.is_error:
                     return {"error": text}, False
@@ -301,115 +533,426 @@ class ReActAgent:
                     return json.loads(text), True
                 except json.JSONDecodeError:
                     return {"result": text}, True
+            if not self.mcp_available and self.mcp_error:
+                return {"error": f"Alat '{name}' tidak dapat dijalankan karena {self.mcp_error}"}, False
             return {"error": f"Alat '{name}' tidak tersedia. Alat yang ada: {[RAG_TOOL, *sorted(self.mcp_tool_names)]}"}, False
-        except Exception as e:  # galat tak terduga tidak boleh mematikan agen
+        except (asyncio.TimeoutError, TimeoutError):
+            return {"error": f"Timeout saat menjalankan alat '{name}' (melebihi {self.mcp_timeout:.0f} detik)."}, False
+        except Exception as e:  # galat tak terduga (termasuk MCP mati / ChromaDB hilang) tidak mematikan agen
             return {"error": f"{type(e).__name__}: {e}"}, False
 
-    async def run(self, question: str) -> AgentResult:
-        contents = [types.Content(role="user", parts=[types.Part(text=question)])]
-        trace, seen = [], set()
+    @staticmethod
+    def _init_tool_statuses() -> dict:
+        return {
+            name: {"status": "idle", "calls": 0, "last_message": "Belum dipanggil", "latency_ms": 0.0}
+            for name in ALL_TOOL_NAMES
+        }
+
+    @staticmethod
+    def _merge_chunks(store: dict, results: list) -> list:
+        for h in results:
+            key = (h.get("doc_code", ""), str(h.get("chunk_index", "")), h.get("text", "")[:80])
+            prev = store.get(key)
+            if prev is None or h.get("similarity", 0.0) > prev.get("similarity", 0.0):
+                store[key] = dict(h)
+        return sorted(store.values(), key=lambda x: x.get("similarity", 0.0), reverse=True)
+
+    @staticmethod
+    def _summarize_tool_payload(payload: dict) -> dict:
+        if payload.get("status") == "ok":
+            return {
+                "status": "ok",
+                "top_similarity": payload["top_similarity"],
+                "citations": [h["citation"] + f" (sim={h['similarity']})" for h in payload["results"]],
+            }
+        return payload
+
+    async def _run_tool_calls(self, step: int, calls: list, seen: set, tool_statuses: dict,
+                              chunk_store: dict, retrieved_codes: set) -> tuple:
+        """Eksekusi batch pemanggilan alat dengan anti-loop, tracking status, dan pelacakan sitasi."""
+        responses = []
+        events = []
+        rag_called, rag_hit, mcp_ok, total_calls = False, False, 0, 0
+        for fc in calls:
+            args = dict(fc.args or {})
+            sig = (fc.name, json.dumps(args, sort_keys=True, default=str))
+            events.append(("action", TraceStep(step, "action", f"{fc.name}({_short(args, 300)})"), None))
+            if sig in seen:
+                payload, ok = {
+                    "error": "Panggilan duplikat dengan argumen sama. Gunakan hasil sebelumnya "
+                             "atau ubah argumen; jika data memang tidak ada, jawab tidak ditemukan."
+                }, False
+                events.append(("guard", TraceStep(step, "guard", "Panggilan duplikat diblokir (anti infinite-loop)."), None))
+            else:
+                seen.add(sig)
+                total_calls += 1
+                entry = tool_statuses.setdefault(
+                    fc.name, {"status": "idle", "calls": 0, "last_message": "", "latency_ms": 0.0}
+                )
+                entry["status"] = "running"
+                entry["calls"] += 1
+                events.append(("tool_status", None, (fc.name, dict(entry))))
+                t0 = time.perf_counter()
+                payload, ok = await self._execute(fc.name, args)
+                dt_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+                entry["latency_ms"] = dt_ms
+                if fc.name == RAG_TOOL:
+                    rag_called = True
+                    if payload.get("status") == "ok":
+                        rag_hit = True
+                        retrieved_codes |= {h["doc_code"] for h in payload["results"]}
+                        self._merge_chunks(chunk_store, payload["results"])
+                        entry["status"] = "success"
+                        entry["last_message"] = f"{len(payload['results'])} chunk (top sim={payload['top_similarity']})"
+                    elif payload.get("status") == "no_relevant_documents":
+                        entry["status"] = "no_relevant_documents"
+                        entry["last_message"] = f"OOD/tidak relevan (top sim={payload.get('top_similarity', 0.0)})"
+                    else:
+                        entry["status"] = "error"
+                        entry["last_message"] = _short(payload.get("error", "Gagal"), 120)
+                else:
+                    if ok:
+                        mcp_ok += 1
+                        entry["status"] = "success"
+                        entry["last_message"] = f"OK ({dt_ms:.0f} ms)"
+                    else:
+                        entry["status"] = "error"
+                        entry["last_message"] = _short(payload.get("error", "Gagal"), 120)
+                events.append(("tool_status", None, (fc.name, dict(entry))))
+
+            kind = "observation" if ok or payload.get("status") == "no_relevant_documents" else "error"
+            summary = self._summarize_tool_payload(payload)
+            events.append((kind, TraceStep(step, kind, _short(summary)), None))
+            responses.append(types.Part.from_function_response(name=fc.name, response={"result": payload}))
+        return responses, events, rag_called, rag_hit, mcp_ok, total_calls
+
+    async def run(self, question: str, history: Optional[list] = None) -> AgentResult:
+        tool_statuses = self._init_tool_statuses()
+        validation_err = self._validate_question(question)
+        if validation_err:
+            return AgentResult(
+                question=question or "",
+                answer=validation_err,
+                trace=[TraceStep(0, "guard", validation_err)],
+                tool_statuses=tool_statuses,
+                error=validation_err,
+            )
+
+        contents = self._build_contents(question, history=history)
+        trace, seen, chunk_store = [], set(), {}
         retrieved_codes, rag_called, rag_hit = set(), False, False
         mcp_ok, total_calls, nudged, empties = 0, 0, False, 0
         answer, step = "", 0
 
-        for step in range(1, self.max_steps + 1):
-            resp = await self._generate(contents)
-            cand = resp.candidates[0] if resp.candidates else None
-            parts = list(cand.content.parts) if (cand and cand.content and cand.content.parts) else []
-            if not parts:  # respons kosong -> dorong sekali, lalu menyerah
-                empties += 1
-                trace.append(TraceStep(step, "guard", "Respons model kosong; meminta model melanjutkan."))
-                if empties > 2:
-                    break
-                contents.append(types.Content(role="user", parts=[types.Part(text="Lanjutkan sesuai aturan.")]))
-                continue
+        try:
+            for step in range(1, self.max_steps + 1):
+                resp = await self._generate(contents)
+                cand = resp.candidates[0] if resp.candidates else None
+                parts = list(cand.content.parts) if (cand and cand.content and cand.content.parts) else []
+                if not parts:
+                    empties += 1
+                    trace.append(TraceStep(step, "guard", "Respons model kosong; meminta model melanjutkan."))
+                    if empties > 2:
+                        break
+                    contents.append(types.Content(role="user", parts=[types.Part(text="Lanjutkan sesuai aturan.")]))
+                    continue
 
-            thoughts = " ".join(p.text for p in parts if getattr(p, "thought", False) and p.text).strip()
-            texts = "".join(p.text for p in parts if p.text and not getattr(p, "thought", False)).strip()
-            calls = [p.function_call for p in parts if p.function_call]
+                thoughts = " ".join(p.text for p in parts if getattr(p, "thought", False) and p.text).strip()
+                texts = "".join(p.text for p in parts if p.text and not getattr(p, "thought", False)).strip()
+                calls = [p.function_call for p in parts if p.function_call]
 
-            if calls:
-                note = " ".join(x for x in (texts, thoughts) if x)
-                trace.append(TraceStep(step, "thought", _short(note, 600) if note else
-                                       "(model langsung memanggil alat tanpa narasi)"))
-                contents.append(cand.content)  # pertahankan thought signature
-                responses = []
-                for fc in calls:
-                    args = dict(fc.args or {})
-                    sig = (fc.name, json.dumps(args, sort_keys=True, default=str))
-                    trace.append(TraceStep(step, "action", f"{fc.name}({_short(args, 300)})"))
-                    if sig in seen:  # guard anti-loop
-                        payload, ok = {"error": "Panggilan duplikat dengan argumen sama. Gunakan hasil sebelumnya "
-                                                "atau ubah argumen; jika data memang tidak ada, jawab tidak ditemukan."}, False
-                        trace.append(TraceStep(step, "guard", "Panggilan duplikat diblokir (anti infinite-loop)."))
-                    else:
-                        seen.add(sig)
-                        total_calls += 1
-                        payload, ok = await self._execute(fc.name, args)
-                    if fc.name == RAG_TOOL:
-                        rag_called = True
-                        if payload.get("status") == "ok":
-                            rag_hit = True
-                            retrieved_codes |= {h["doc_code"] for h in payload["results"]}
-                    elif ok:
-                        mcp_ok += 1
-                    kind = "observation" if ok or payload.get("status") == "no_relevant_documents" else "error"
-                    summary = payload
-                    if payload.get("status") == "ok":  # ringkas untuk transkrip
-                        summary = {"status": "ok", "top_similarity": payload["top_similarity"],
-                                   "citations": [h["citation"] + f" (sim={h['similarity']})" for h in payload["results"]]}
-                    trace.append(TraceStep(step, kind, _short(summary)))
-                    responses.append(types.Part.from_function_response(name=fc.name, response={"result": payload}))
-                contents.append(types.Content(role="user", parts=responses))
-                continue
+                if calls:
+                    note = " ".join(x for x in (texts, thoughts) if x)
+                    trace.append(TraceStep(step, "thought", _short(note, 600) if note else
+                                           "(model langsung memanggil alat tanpa narasi)"))
+                    contents.append(cand.content)
+                    responses, events, rc, rh, mok, tc = await self._run_tool_calls(
+                        step, calls, seen, tool_statuses, chunk_store, retrieved_codes
+                    )
+                    rag_called = rag_called or rc
+                    rag_hit = rag_hit or rh
+                    mcp_ok += mok
+                    total_calls += tc
+                    for _ev_type, tr_step, _extra in events:
+                        if tr_step is not None:
+                            trace.append(tr_step)
+                    contents.append(types.Content(role="user", parts=responses))
+                    continue
 
-            # --- tidak ada pemanggilan alat: kandidat jawaban akhir ---
-            if total_calls == 0 and not nudged:
-                nudged = True
-                trace.append(TraceStep(step, "guard", "Model menjawab tanpa memakai alat; diminta memakai alat."))
-                contents.append(cand.content)
+                if total_calls == 0 and not nudged:
+                    nudged = True
+                    trace.append(TraceStep(step, "guard", "Model menjawab tanpa memakai alat; diminta memakai alat."))
+                    contents.append(cand.content)
+                    contents.append(types.Content(role="user", parts=[types.Part(text=(
+                        "Kamu belum memakai alat. Jawaban hanya boleh bersumber dari alat. "
+                        "Panggil alat yang sesuai terlebih dahulu."))]))
+                    continue
+                answer = texts
+                break
+            else:
+                answer = ""
+
+            if not answer:
+                trace.append(TraceStep(step, "guard", "Batas langkah tercapai; memaksa sintesis jawaban dari observasi."))
                 contents.append(types.Content(role="user", parts=[types.Part(text=(
-                    "Kamu belum memakai alat. Jawaban hanya boleh bersumber dari alat. "
-                    "Panggil alat yang sesuai terlebih dahulu."))]))
-                continue
-            answer = texts
-            break
-        else:
-            answer = ""
+                    "Batas langkah tercapai. Susun jawaban final HANYA dari observasi yang sudah ada, "
+                    "lengkap dengan sitasi. Jika tidak cukup, katakan informasi tidak ditemukan."))]))
+                resp = await self._generate(contents, with_tools=False)
+                answer = (resp.text or "").strip()
 
-        # --- batas langkah tercapai / tidak ada jawaban: paksa sintesis tanpa alat ---
-        if not answer:
-            trace.append(TraceStep(step, "guard", "Batas langkah tercapai; memaksa sintesis jawaban dari observasi."))
-            contents.append(types.Content(role="user", parts=[types.Part(text=(
-                "Batas langkah tercapai. Susun jawaban final HANYA dari observasi yang sudah ada, "
-                "lengkap dengan sitasi. Jika tidak cukup, katakan informasi tidak ditemukan."))]))
-            resp = await self._generate(contents, with_tools=False)
-            answer = (resp.text or "").strip()
+            if total_calls > 0 and rag_called and not rag_hit and mcp_ok == 0:
+                trace.append(TraceStep(step, "guard", "Tidak ada dokumen relevan & tidak ada data operasional -> penolakan aman."))
+                answer = REFUSAL_TEXT
+            elif total_calls == 0:
+                answer = REFUSAL_TEXT
+                trace.append(TraceStep(step, "guard", "Tidak ada alat yang menghasilkan bukti -> penolakan aman."))
 
-        # --- penolakan aman deterministik ---
-        if total_calls > 0 and rag_called and not rag_hit and mcp_ok == 0:
-            trace.append(TraceStep(step, "guard", "Tidak ada dokumen relevan & tidak ada data operasional -> penolakan aman."))
-            answer = REFUSAL_TEXT
-        elif total_calls == 0:
-            answer = REFUSAL_TEXT
-            trace.append(TraceStep(step, "guard", "Tidak ada alat yang menghasilkan bukti -> penolakan aman."))
-
-        # --- verifikasi sitasi + satu kali revisi (self-correction) ---
-        ok, why = check_grounding(answer, retrieved_codes, rag_hit)
-        if not ok:
-            trace.append(TraceStep(step, "error", f"Verifikasi grounding gagal: {why} Meminta revisi."))
-            contents.append(types.Content(role="model", parts=[types.Part(text=answer)]))
-            contents.append(types.Content(role="user", parts=[types.Part(text=(
-                f"Revisi jawabanmu. Masalah: {why} Gunakan hanya sitasi dari hasil pencarian "
-                f"({sorted(retrieved_codes)}) dengan format [KODE | judul | chunk n]. Hapus klaim tanpa dukungan."))]))
-            resp = await self._generate(contents, with_tools=False)
-            answer = (resp.text or answer).strip()
             ok, why = check_grounding(answer, retrieved_codes, rag_hit)
+            if not ok:
+                trace.append(TraceStep(step, "error", f"Verifikasi grounding gagal: {why} Meminta revisi."))
+                contents.append(types.Content(role="model", parts=[types.Part(text=answer)]))
+                contents.append(types.Content(role="user", parts=[types.Part(text=(
+                    f"Revisi jawabanmu. Masalah: {why} Gunakan hanya sitasi dari hasil pencarian "
+                    f"({sorted(retrieved_codes)}) dengan format [KODE | judul | chunk n]. Hapus klaim tanpa dukungan."))]))
+                resp = await self._generate(contents, with_tools=False)
+                answer = (resp.text or answer).strip()
+                ok, why = check_grounding(answer, retrieved_codes, rag_hit)
+                if not ok:
+                    answer = f"⚠️ **[Peringatan Verifikasi Sitasi: {why}]**\n\n{answer}"
 
-        trace.append(TraceStep(step, "final", "Jawaban disintesis dari observasi."))
-        return AgentResult(question=question, answer=answer, trace=trace, steps_used=step,
-                           tool_calls=total_calls, citations=sorted(set(CITATION_RE.findall(answer))),
-                           grounding_ok=ok, grounding_note=why)
+            trace.append(TraceStep(step, "final", "Jawaban disintesis dari observasi."))
+            chunks_list = sorted(chunk_store.values(), key=lambda x: x.get("similarity", 0.0), reverse=True)
+            return AgentResult(
+                question=question, answer=answer, trace=trace, steps_used=step,
+                tool_calls=total_calls, citations=sorted(set(CITATION_RE.findall(answer))),
+                grounding_ok=ok, grounding_note=why,
+                retrieved_chunks=chunks_list, tool_statuses=tool_statuses,
+            )
+        except Exception as e:
+            err_msg = _format_api_error(e)
+            trace.append(TraceStep(max(step, 1), "error", err_msg))
+            chunks_list = sorted(chunk_store.values(), key=lambda x: x.get("similarity", 0.0), reverse=True)
+            return AgentResult(
+                question=question, answer=err_msg, trace=trace, steps_used=step,
+                tool_calls=total_calls, retrieved_chunks=chunks_list,
+                tool_statuses=tool_statuses, grounding_ok=False, grounding_note=err_msg, error=err_msg,
+            )
+
+    async def run_stream(self, question: str, history: Optional[list] = None,
+                         cancel_event: Optional[asyncio.Event] = None):
+        """Generator asinkron untuk UI: memancarkan jejak ReAct, status alat, dan token Gemini asli."""
+        tool_statuses = self._init_tool_statuses()
+        validation_err = self._validate_question(question)
+        if validation_err:
+            t_step = TraceStep(0, "guard", validation_err)
+            yield {"type": "trace", "step": 0, "kind": "guard", "content": validation_err, "trace_step": t_step}
+            yield {"type": "replace_answer", "answer": validation_err, "grounding_ok": False, "grounding_note": validation_err}
+            yield {"type": "done", "result": AgentResult(
+                question=question or "", answer=validation_err, trace=[t_step],
+                tool_statuses=tool_statuses, grounding_ok=False, error=validation_err,
+            )}
+            return
+
+        contents = self._build_contents(question, history=history)
+        trace, seen, chunk_store = [], set(), {}
+        retrieved_codes, rag_called, rag_hit = set(), False, False
+        mcp_ok, total_calls, nudged, empties = 0, 0, False, 0
+        answer, step = "", 0
+
+        def _is_cancelled() -> bool:
+            return cancel_event is not None and cancel_event.is_set()
+
+        try:
+            for step in range(1, self.max_steps + 1):
+                if _is_cancelled():
+                    break
+
+                # Sebelum ada observasi alat, gunakan satu panggilan perencana agar jawaban tanpa alat tidak bocor.
+                use_stream = (total_calls > 0 or nudged)
+                parts, thoughts_buf, texts_buf, calls = [], [], [], []
+
+                if not use_stream:
+                    resp = await self._generate(contents, with_tools=True)
+                    cand = resp.candidates[0] if resp.candidates else None
+                    parts = list(cand.content.parts) if (cand and cand.content and cand.content.parts) else []
+                    thoughts_buf = [p.text for p in parts if getattr(p, "thought", False) and p.text]
+                    texts_buf = [p.text for p in parts if p.text and not getattr(p, "thought", False)]
+                    calls = [p.function_call for p in parts if p.function_call]
+                else:
+                    async for chunk in self._generate_stream(contents, with_tools=True):
+                        if _is_cancelled():
+                            break
+                        cand = chunk.candidates[0] if chunk.candidates else None
+                        cparts = list(cand.content.parts) if (cand and cand.content and cand.content.parts) else []
+                        for p in cparts:
+                            parts.append(p)
+                            if getattr(p, "thought", False) and p.text:
+                                thoughts_buf.append(p.text)
+                            elif p.function_call:
+                                calls.append(p.function_call)
+                            elif p.text:
+                                texts_buf.append(p.text)
+                                if not calls:
+                                    yield {"type": "token", "delta": p.text, "answer": "".join(texts_buf)}
+
+                if _is_cancelled():
+                    break
+
+                if not parts:
+                    empties += 1
+                    t_step = TraceStep(step, "guard", "Respons model kosong; meminta model melanjutkan.")
+                    trace.append(t_step)
+                    yield {"type": "trace", "step": step, "kind": "guard", "content": t_step.content, "trace_step": t_step}
+                    if empties > 2:
+                        break
+                    contents.append(types.Content(role="user", parts=[types.Part(text="Lanjutkan sesuai aturan.")]))
+                    continue
+
+                thoughts = " ".join(thoughts_buf).strip()
+                texts = "".join(texts_buf).strip()
+
+                if calls:
+                    note = " ".join(x for x in (texts, thoughts) if x)
+                    t_thought = TraceStep(
+                        step, "thought",
+                        _short(note, 600) if note else "(model langsung memanggil alat tanpa narasi)",
+                    )
+                    trace.append(t_thought)
+                    yield {"type": "trace", "step": step, "kind": "thought", "content": t_thought.content, "trace_step": t_thought}
+                    contents.append(types.Content(role="model", parts=parts))
+
+                    responses, events, rc, rh, mok, tc = await self._run_tool_calls(
+                        step, calls, seen, tool_statuses, chunk_store, retrieved_codes
+                    )
+                    rag_called = rag_called or rc
+                    rag_hit = rag_hit or rh
+                    mcp_ok += mok
+                    total_calls += tc
+                    for ev_type, tr_step, extra in events:
+                        if ev_type == "tool_status" and extra is not None:
+                            t_name, t_state = extra
+                            yield {"type": "tool_status", "tool": t_name, "state": t_state, "all_statuses": dict(tool_statuses)}
+                        elif tr_step is not None:
+                            trace.append(tr_step)
+                            yield {"type": "trace", "step": step, "kind": tr_step.kind, "content": tr_step.content, "trace_step": tr_step}
+                    if rc and rh:
+                        chunks_list = sorted(chunk_store.values(), key=lambda x: x.get("similarity", 0.0), reverse=True)
+                        yield {"type": "citations", "chunks": chunks_list}
+                    contents.append(types.Content(role="user", parts=responses))
+                    continue
+
+                if total_calls == 0 and not nudged:
+                    nudged = True
+                    t_guard = TraceStep(step, "guard", "Model menjawab tanpa memakai alat; diminta memakai alat.")
+                    trace.append(t_guard)
+                    yield {"type": "trace", "step": step, "kind": "guard", "content": t_guard.content, "trace_step": t_guard}
+                    contents.append(types.Content(role="model", parts=parts))
+                    contents.append(types.Content(role="user", parts=[types.Part(text=(
+                        "Kamu belum memakai alat. Jawaban hanya boleh bersumber dari alat. "
+                        "Panggil alat yang sesuai terlebih dahulu."))]))
+                    continue
+
+                answer = texts
+                break
+            else:
+                answer = ""
+
+            if _is_cancelled():
+                t_cancel = TraceStep(max(step, 1), "guard", "Proses dihentikan oleh pengguna.")
+                trace.append(t_cancel)
+                yield {"type": "trace", "step": t_cancel.step, "kind": "guard", "content": t_cancel.content, "trace_step": t_cancel}
+                partial = answer.strip()
+                final_txt = f"{partial}\n\n*(Proses dihentikan oleh pengguna)*" if partial else "Proses dihentikan oleh pengguna."
+                chunks_list = sorted(chunk_store.values(), key=lambda x: x.get("similarity", 0.0), reverse=True)
+                yield {"type": "replace_answer", "answer": final_txt, "grounding_ok": True, "grounding_note": "Dihentikan pengguna"}
+                yield {"type": "done", "result": AgentResult(
+                    question=question, answer=final_txt, trace=trace, steps_used=step,
+                    tool_calls=total_calls, citations=sorted(set(CITATION_RE.findall(final_txt))),
+                    retrieved_chunks=chunks_list, tool_statuses=tool_statuses, aborted=True,
+                )}
+                return
+
+            if not answer:
+                t_guard = TraceStep(step, "guard", "Batas langkah tercapai; memaksa sintesis jawaban dari observasi.")
+                trace.append(t_guard)
+                yield {"type": "trace", "step": step, "kind": "guard", "content": t_guard.content, "trace_step": t_guard}
+                contents.append(types.Content(role="user", parts=[types.Part(text=(
+                    "Batas langkah tercapai. Susun jawaban final HANYA dari observasi yang sudah ada, "
+                    "lengkap dengan sitasi. Jika tidak cukup, katakan informasi tidak ditemukan."))]))
+                buf = []
+                async for chunk in self._generate_stream(contents, with_tools=False):
+                    if _is_cancelled():
+                        break
+                    cand = chunk.candidates[0] if chunk.candidates else None
+                    cparts = list(cand.content.parts) if (cand and cand.content and cand.content.parts) else []
+                    for p in cparts:
+                        if p.text and not getattr(p, "thought", False):
+                            buf.append(p.text)
+                            yield {"type": "token", "delta": p.text, "answer": "".join(buf)}
+                answer = "".join(buf).strip()
+
+            if total_calls > 0 and rag_called and not rag_hit and mcp_ok == 0:
+                t_guard = TraceStep(step, "guard", "Tidak ada dokumen relevan & tidak ada data operasional -> penolakan aman.")
+                trace.append(t_guard)
+                yield {"type": "trace", "step": step, "kind": "guard", "content": t_guard.content, "trace_step": t_guard}
+                answer = REFUSAL_TEXT
+                yield {"type": "replace_answer", "answer": answer, "grounding_ok": True, "grounding_note": ""}
+            elif total_calls == 0:
+                t_guard = TraceStep(step, "guard", "Tidak ada alat yang menghasilkan bukti -> penolakan aman.")
+                trace.append(t_guard)
+                yield {"type": "trace", "step": step, "kind": "guard", "content": t_guard.content, "trace_step": t_guard}
+                answer = REFUSAL_TEXT
+                yield {"type": "replace_answer", "answer": answer, "grounding_ok": True, "grounding_note": ""}
+
+            ok, why = check_grounding(answer, retrieved_codes, rag_hit)
+            if not ok:
+                t_err = TraceStep(step, "error", f"Verifikasi grounding gagal: {why} Meminta revisi.")
+                trace.append(t_err)
+                yield {"type": "trace", "step": step, "kind": "error", "content": t_err.content, "trace_step": t_err}
+                contents.append(types.Content(role="model", parts=[types.Part(text=answer)]))
+                contents.append(types.Content(role="user", parts=[types.Part(text=(
+                    f"Revisi jawabanmu. Masalah: {why} Gunakan hanya sitasi dari hasil pencarian "
+                    f"({sorted(retrieved_codes)}) dengan format [KODE | judul | chunk n]. Hapus klaim tanpa dukungan."))]))
+                rev_buf = []
+                async for chunk in self._generate_stream(contents, with_tools=False):
+                    if _is_cancelled():
+                        break
+                    cand = chunk.candidates[0] if chunk.candidates else None
+                    cparts = list(cand.content.parts) if (cand and cand.content and cand.content.parts) else []
+                    for p in cparts:
+                        if p.text and not getattr(p, "thought", False):
+                            rev_buf.append(p.text)
+                            yield {"type": "token", "delta": p.text, "answer": "".join(rev_buf)}
+                revised = "".join(rev_buf).strip()
+                if revised:
+                    answer = revised
+                ok, why = check_grounding(answer, retrieved_codes, rag_hit)
+                if not ok:
+                    answer = f"⚠️ **[Peringatan Verifikasi Sitasi: {why}]**\n\n{answer}"
+                yield {"type": "replace_answer", "answer": answer, "grounding_ok": ok, "grounding_note": why}
+
+            t_final = TraceStep(step, "final", "Jawaban disintesis dari observasi.")
+            trace.append(t_final)
+            yield {"type": "trace", "step": step, "kind": "final", "content": t_final.content, "trace_step": t_final}
+            chunks_list = sorted(chunk_store.values(), key=lambda x: x.get("similarity", 0.0), reverse=True)
+            yield {"type": "done", "result": AgentResult(
+                question=question, answer=answer, trace=trace, steps_used=step,
+                tool_calls=total_calls, citations=sorted(set(CITATION_RE.findall(answer))),
+                grounding_ok=ok, grounding_note=why,
+                retrieved_chunks=chunks_list, tool_statuses=tool_statuses,
+            )}
+        except Exception as e:
+            err_msg = _format_api_error(e)
+            t_err = TraceStep(max(step, 1), "error", err_msg)
+            trace.append(t_err)
+            yield {"type": "trace", "step": t_err.step, "kind": "error", "content": err_msg, "trace_step": t_err}
+            yield {"type": "replace_answer", "answer": err_msg, "grounding_ok": False, "grounding_note": err_msg}
+            chunks_list = sorted(chunk_store.values(), key=lambda x: x.get("similarity", 0.0), reverse=True)
+            yield {"type": "done", "result": AgentResult(
+                question=question, answer=err_msg, trace=trace, steps_used=step,
+                tool_calls=total_calls, retrieved_chunks=chunks_list,
+                tool_statuses=tool_statuses, grounding_ok=False, grounding_note=err_msg, error=err_msg,
+            )}
 
 
 # --------------------------------------------------------------------------- #

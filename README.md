@@ -346,93 +346,81 @@ uv run python solver.py --benchmark
 uv run python ucs_search.py
 
 # -------------------------------------------------------------
+# MILESTONE 4 & 5: AGEN REACT, FASTMCP & DASHBOARD WEB GRADIO
+# -------------------------------------------------------------
+
+# 11. Salin berkas contoh konfigurasi dan isi GEMINI_API_KEY Anda
+cp .env.example .env    # Windows PowerShell: Copy-Item .env.example .env
+
+# 12. (Opsional) Inisialisasi ulang database SQLite ilustratif
+uv run python mcp_server.py --init-db
+
+# 13. Jalankan Dashboard Web Gradio ClaimWise AI (http://127.0.0.1:7860)
+uv run python app.py
+
+# 14. (Opsional) Jalankan agen ReAct via CLI
+uv run python agent_core.py --query "Berapa batas waktu penyelesaian klaim menurut kebijakan SLA Inhealth?"
+uv run python agent_core.py --chat
+
+# -------------------------------------------------------------
 # PENGUJIAN OTOMATIS PENUH (TEST SUITE)
 # -------------------------------------------------------------
 
-# 11. Jalankan seluruh rangkaian pengujian unit otomatis (71 unit test)
+# 15. Jalankan seluruh rangkaian pengujian unit & integrasi (M1-M5)
 uv run pytest -v
 ```
 
 ---
 
-## 9. Hasil Pengujian Otomatis (pytest: 71/71 Passed - 100%)
+## 9. Milestone 4 & 5: Agen ReAct, FastMCP, & Dashboard Web Gradio (`app.py`)
 
-Seluruh logika triase rute klaim, heuristik optimasi GA multi-objektif, pembersih korpus dokumen, chunker rekursif, persistensi vektor ChromaDB, filtering hibrida, dan metrik temu balik divalidasi oleh **71 unit test otomatis**:
+Milestone 4 dan 5 melengkapi ClaimWise AI menjadi Enterprise Copilot ujung-ke-ujung dengan antarmuka web interaktif untuk staf klaim:
 
-```text
-============================= test session starts =============================
-platform win32 -- Python 3.11.16, pytest-9.1.1, pluggy-1.6.0
-rootdir: C:\Users\User\Documents\GitHub\ClaimWise-AI
-configfile: pyproject.toml
-collected 71 items
-
-test_solver.py::test_role_compatibility_logic PASSED                     [  1%]
-test_solver.py::test_evaluation_detects_role_mismatch_penalty PASSED     [  2%]
-test_solver.py::test_evaluation_detects_financial_excess_penalty PASSED  [  4%]
-test_solver.py::test_evaluation_detects_hospital_conflict_penalty PASSED [  5%]
-test_solver.py::test_evaluation_detects_night_shift_sla_penalty PASSED   [  7%]
-test_solver.py::test_evaluation_detects_conflict_group_penalty PASSED    [  8%]
-test_solver.py::test_evaluation_detects_workload_capacity_penalty PASSED [  9%]
-test_solver.py::test_tournament_selection_picks_fitter_individual PASSED [ 11%]
-test_solver.py::test_elitism_preserves_best_individuals PASSED           [ 12%]
-test_solver.py::test_ga_finds_zero_violation_solution PASSED             [ 14%]
-test_solver.py::test_ga_workload_capacity_compliance PASSED              [ 15%]
-test_solver.py::test_ga_separation_of_duties_compliance PASSED           [ 16%]
-test_solver.py::test_edge_case_zero_claims PASSED                        [ 18%]
-test_solver.py::test_edge_case_single_claim_boundary PASSED              [ 19%]
-test_solver.py::test_edge_case_over_constrained_graceful_handling PASSED [ 21%]
-test_solver.py::test_edge_case_specialist_bottleneck PASSED              [ 22%]
-test_solver.py::test_edge_case_clique_of_conflicts PASSED                [ 23%]
-test_solver.py::test_edge_case_extreme_claim_amount_exceeds_all PASSED   [ 25%]
-test_solver.py::test_seed_reproducibility PASSED                         [ 26%]
-test_solver.py::test_cost_breakdown_calculation PASSED                   [ 28%]
-test_solver.py::test_repair_individual_remedies_infeasible_chromosome PASSED [ 29%]
-test_solver.py::test_large_scale_100_claims_achieves_zero_violations PASSED [ 30%]
-test_ucs_search.py::test_low_risk_classification PASSED                  [ 32%]
-test_ucs_search.py::test_high_risk_classification PASSED                 [ 33%]
-... (21 unit test Milestone 1 lainnya) ...
-tests/test_cleaning.py::test_unicode_normalization PASSED                 [ 64%]
-tests/test_cleaning.py::test_hyphenation_repair PASSED                    [ 66%]
-tests/test_cleaning.py::test_repeating_header_footer_removal PASSED      [ 67%]
-tests/test_cleaning.py::test_markdown_cleanup_preserves_headers PASSED   [ 69%]
-tests/test_cleaning.py::test_clean_document_text_end_to_end PASSED       [ 70%]
-tests/test_cleaning.py::test_clean_document_statistics PASSED            [ 71%]
-tests/test_cleaning.py::test_clean_document_with_disclaimer_removal PASSED [ 73%]
-tests/test_chunking.py::test_chunk_configs_defined PASSED                [ 74%]
-tests/test_chunking.py::test_chunk_document_basic PASSED                 [ 76%]
-tests/test_chunking.py::test_sentence_boundary_preservation PASSED       [ 77%]
-tests/test_chunking.py::test_section_title_metadata_propagation PASSED   [ 78%]
-tests/test_chunking.py::test_deterministic_chunk_ids PASSED               [ 80%]
-tests/test_chunking.py::test_chunk_overlap_present PASSED                 [ 81%]
-tests/test_chunking.py::test_small_tail_chunk_merged PASSED               [ 83%]
-tests/test_chunking.py::test_empty_or_whitespace_document PASSED         [ 84%]
-tests/test_vector_store.py::test_vector_store_initialization PASSED      [ 85%]
-tests/test_vector_store.py::test_build_collection_upsert_idempotent PASSED [ 87%]
-tests/test_vector_store.py::test_cosine_similarity_calculation PASSED    [ 88%]
-tests/test_vector_store.py::test_metadata_filtering_hybrid_search PASSED  [ 90%]
-tests/test_vector_store.py::test_query_returns_expected_metadata PASSED  [ 91%]
-tests/test_vector_store.py::test_persistence_across_client_instances PASSED [ 92%]
-tests/test_vector_store.py::test_rebuild_flag_clears_collection PASSED    [ 94%]
-tests/test_benchmark_metrics.py::test_hit_at_k_calculation PASSED        [ 95%]
-tests/test_benchmark_metrics.py::test_mrr_calculation PASSED             [ 97%]
-tests/test_benchmark_metrics.py::test_mean_similarity_and_gap PASSED     [ 98%]
-tests/test_benchmark_metrics.py::test_threshold_calibration_accuracy PASSED [100%]
-
-============================= 71 passed in 16.48s =============================
-```
+- **Dashboard Web Gradio ([app.py](./app.py)):** Menggunakan `gr.Blocks` dan `gr.Chatbot` multi-turn dengan tata letak responsif (desktop 2 kolom dan adaptif untuk layar sempit), label eksplisit **"Data Operasional: Data Seed Ilustratif"**, contoh pertanyaan S1–S7, indikator loading, dan pesan galat ramah pengguna.
+- **Streaming & Transparansi Penalaran:** Jawaban akhir di-stream token demi token langsung dari Google Gemini (`generate_content_stream`), diikuti verifikasi sitasi otomatis (`check_grounding`). Panel kanan menyajikan status tiap alat (`search_knowledge_base`, `check_policy_status`, `get_claim_status`, `find_eligible_verifiers`, `calculate_claim_route`), accordion `<details>` untuk jejak ReAct, dan panel sitasi interaktif (kode dokumen, chunk, skor similarity, dan isi teks).
+- **Kontrol *Human-Agency*:** Staf dapat menghentikan proses yang sedang berjalan (**Hentikan Proses**), memulai **Percakapan Baru**, **Setujui Jawaban** atau **Tandai untuk Ditinjau**, serta mencatat **Catatan Staf** dalam riwayat tinjauan sesi.
+- **Penyelarasan Konfigurasi RAG E5:** `agent_core.py` dan `src/rag/config.py` diselaraskan menggunakan koleksi `claimwise_e5_A`, model `intfloat/multilingual-e5-small` dengan prefix `"query: "`, dan threshold terkalibrasi `0.8395`.
+- **Dokumen Evaluasi & Validasi:**
+  - [docs/bukti_uji_mcp.md](./docs/bukti_uji_mcp.md) — Bukti pengujian ketahanan server FastMCP & integrasi ChromaDB–FastMCP–SQLite.
+  - [docs/validasi_data.md](./docs/validasi_data.md) — Pemisahan data seed ilustratif, hasil yang sudah divalidasi, keterbatasan, dan rencana validasi operasional nyata.
+  - [docs/naskah_video_demo.md](./docs/naskah_video_demo.md) — Naskah video demo maksimal 3 menit.
+  - [docs/Grup08-Tugas05_draft.md](./docs/Grup08-Tugas05_draft.md) — Draf isi laporan Tugas 5 (`Grup08-Tugas05.pdf`).
 
 ---
 
-## 10. Distribusi Peran Tim (PjBL)
+## 10. Hasil Pengujian Otomatis (`pytest`)
+
+Seluruh modul dari Milestone 1 hingga Milestone 5 divalidasi oleh **115 unit & integration tests** (`uv run pytest -v` &rarr; **115 passed in 45.06s**):
+
+| Suite Pengujian | Cakupan Milestone | Jumlah Tes |
+|---|---|---:|
+| `test_ucs_search.py` | Milestone 1: Graf triase klaim, UCS, A*, heuristik | 23 passed |
+| `test_solver.py` | Milestone 2: Genetic Algorithm multi-objektif & penalti | 22 passed |
+| `tests/test_cleaning.py` | Milestone 3: Pembersihan teks, de-hyphenation, header/footer | 7 passed |
+| `tests/test_chunking.py` | Milestone 3: Word-aware recursive chunking (A/B/C) | 8 passed |
+| `tests/test_vector_store.py` | Milestone 3: Persistensi ChromaDB, metadata filter, threshold | 7 passed |
+| `tests/test_benchmark_metrics.py` | Milestone 3: Hit@k, MRR, OOD F1, kalibrasi threshold | 4 passed |
+| `tests/test_mcp_server.py` | Milestone 4: Alat operasional SQLite, aturan M1 & M2 | 16 passed |
+| `tests/test_agent_core.py` | Milestone 4: Loop ReAct, self-correction, grounding sitasi | 6 passed |
+| `tests/test_agent_resilience.py` | Milestone 5: Streaming token, multi-turn, cancel, 429/timeout/error | 7 passed |
+| `tests/test_app.py` | Milestone 5: Komponen Gradio, panel sitasi, human-agency | 5 passed |
+| `tests/test_mcp_robustness.py` | Milestone 5: Ketahanan FastMCP + E2E ChromaDB–FastMCP–SQLite | 10 passed |
+| **Total** | **Milestone 1 s.d. Milestone 5** | **115 passed** |
+
+> *Catatan Uji:* Skenario yang melibatkan pemanggilan model LLM menggunakan mock/stub deterministik agar pengujian dapat berjalan cepat tanpa ketergantungan jaringan atau kuota API. Pengujian live ke Google Gemini API dilakukan terpisah saat `GEMINI_API_KEY` dikonfigurasi di `.env`.
+
+---
+
+## 11. Distribusi Peran Tim (PjBL)
 
 | Nama Mahasiswa | NIM | Peran Enterprise AI (Panduan PjBL) | Tanggung Jawab & Kontribusi Teknis |
 |---|---|---|---|
 | **Davina Olivia Yosefanny Hutabarat** | **12S24047** | **AI Architecture & Model Lead** | • Perancangan skema kromosom GA & formulasi fungsi kebugaran multi-objektif (M2).<br>• Arsitektur embedding dual-model (`multilingual-e5-small` & `paraphrase-MiniLM-L12-v2`) dengan asymmetric query/passage handling (M3).<br>• Perancangan skema metadata hierarkis dan kalibrasi formula ambang batas OOD rejection (M3). |
-| **Pedro Simangunsong** | **12S24011** | **Integration & Interface Engineer + QA, Evaluation & Ethics Lead** | • Pembangunan operator perbaikan *Greedy Lamarckian Repair* GA kelayakan 100% (M2).<br>• Implementasi Persistent ChromaDB Vector Store (`src/rag/vector_store.py`) dengan verifikasi idempotensi upsert (M3).<br>• Pengembangan antarmuka demo interaktif CLI (`src/rag/demo.py`) dan runner benchmark evaluasi (`benchmarks/run_benchmark.py`).<br>• Desain dan otomatisasi pengujian unit lengkap 71 tests (100% passed). |
-| **Jody Alfonso Siahaan** | **12S24039** | **Data & Knowledge Engineer** | • Pemodelan generator data sintetis klaim & analisis sensitivitas GA 10 seeds (M2).<br>• Penyusunan 14 dokumen korpus enterprise internal Inhealth (10.000+ kata) dan generator PDF resmi ReportLab (M3).<br>• Pembangunan pembersih teks cerdas (de-hyphenation & eliminasi 58 header/footer) dan recursive word-aware chunker (M3).<br>• Visualisasi grafik distribusi panjang chunk & visualisasi performa benchmark temu balik semantik 300 DPI. |
+| **Pedro Simangunsong** | **12S24011** | **Integration & Interface Engineer + QA, Evaluation & Ethics Lead** | • Pembangunan operator perbaikan *Greedy Lamarckian Repair* GA kelayakan 100% (M2).<br>• Implementasi Persistent ChromaDB Vector Store (`src/rag/vector_store.py`) dengan verifikasi idempotensi upsert (M3).<br>• Pengembangan antarmuka demo interaktif CLI (`src/rag/demo.py`), runner benchmark evaluasi (`benchmarks/run_benchmark.py`), serta Dashboard Web Gradio & uji ketahanan M5 (`app.py`, `tests/test_mcp_robustness.py`, `tests/test_app.py`). |
+| **Jody Alfonso Siahaan** | **12S24039** | **Data & Knowledge Engineer** | • Pemodelan generator data sintetis klaim & analisis sensitivitas GA 10 seeds (M2).<br>• Penyusunan 14 dokumen korpus enterprise internal Inhealth (10.000+ kata) dan generator PDF resmi ReportLab (M3).<br>• Pembangunan pembersih teks cerdas, recursive word-aware chunker (M3), serta agen ReAct & server MCP (`agent_core.py`, `mcp_server.py`) (M4). |
 
 ---
 
-## 11. Lisensi
+## 12. Lisensi
 
 Proyek ini dilisensikan di bawah ketentuan lisensi terbuka **[MIT License](./LICENSE)**.

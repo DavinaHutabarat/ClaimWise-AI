@@ -24,6 +24,7 @@ dependencies = [
     "chromadb>=1.5.9",
     "fastmcp>=4.1.8",
     "google-genai>=2.33.0",
+    "gradio>=6.33.1",
     "matplotlib>=3.8.0",
     "numpy>=1.26.0",
     "pandas>=2.3.3",
